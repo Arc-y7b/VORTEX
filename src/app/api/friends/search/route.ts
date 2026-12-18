@@ -39,8 +39,8 @@ export async function GET(req: Request) {
       ...(rawQuery
         ? {
             OR: [
-              { username: { contains: rawQuery.toLowerCase() } },
-              { displayName: { contains: rawQuery } },
+              { username: { contains: rawQuery.toLowerCase(), mode: "insensitive" } },
+              { displayName: { contains: rawQuery, mode: "insensitive" } },
             ],
           }
         : {}),

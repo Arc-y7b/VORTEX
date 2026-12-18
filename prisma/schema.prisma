@@ -93,6 +93,7 @@ model Device {
   launchJobs       LaunchJob[]
   deviceConfigs    DeviceGameConfig[]
   cloudSaves       CloudSave[]
+  browseRequests   BrowseRequest[]
 
   @@index([userId])
 }
@@ -150,4 +151,21 @@ model LaunchJob {
 
   @@index([deviceId, status])
   @@index([userId, createdAt])
+}
+
+model BrowseRequest {
+  id           String   @id @default(cuid())
+  userId       String
+  deviceId     String
+  dir          String?
+  showHidden   Boolean  @default(false)
+  status       String   @default("PENDING")
+  resultJson   String?
+  errorMessage String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  device       Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, status])
 }

@@ -3,6 +3,7 @@ import fs from "fs/promises";
 import os from "os";
 import path from "path";
 import { getSessionUser } from "@/lib/auth";
+import { getClientContext } from "@/lib/request-context";
 
 export interface BrowseEntry {
   name: string;
@@ -31,6 +32,28 @@ export async function GET(req: Request) {
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const ctx = await getClientContext();
+  if (ctx.isMobile) {
+    return NextResponse.json(
+      {
+        error: "File browsing is disabled on mobile devices for safety.",
+        code: "MOBILE_BLOCKED",
+      },
+      { status: 403 }
+    );
+  }
+
+  if (!ctx.isLocalhost) {
+    return NextResponse.json(
+      {
+        error:
+          "Cannot browse the host server's files from another computer. Select your paired computer to browse its own folders.",
+        code: "REMOTE_DEVICE_NEEDS_COMPANION",
+      },
+      { status: 403 }
+    );
   }
 
   const { searchParams } = new URL(req.url);

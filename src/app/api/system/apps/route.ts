@@ -3,6 +3,7 @@ import fs from "fs/promises";
 import os from "os";
 import path from "path";
 import { getSessionUser } from "@/lib/auth";
+import { getClientContext } from "@/lib/request-context";
 
 export interface DetectedProgram {
   id: string;
@@ -274,6 +275,29 @@ export async function GET() {
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const ctx = await getClientContext();
+  if (ctx.isMobile) {
+    return NextResponse.json(
+      {
+        error:
+          "Adding or scanning local games is disabled on mobile devices for safety.",
+        code: "MOBILE_BLOCKED",
+      },
+      { status: 403 }
+    );
+  }
+
+  if (!ctx.isLocalhost) {
+    return NextResponse.json(
+      {
+        error:
+          "You are on a different computer than the host server. Pair this computer with the VORTEX Companion to scan its own installed programs.",
+        code: "REMOTE_DEVICE_NEEDS_COMPANION",
+      },
+      { status: 403 }
+    );
   }
 
   let programs: DetectedProgram[] = [];

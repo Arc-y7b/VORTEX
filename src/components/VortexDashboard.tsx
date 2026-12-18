@@ -16,6 +16,8 @@ import {
   Plus,
   Search,
   Settings2,
+  Shield,
+  Smartphone,
   Star,
   UserCheck,
   Wifi,
@@ -42,10 +44,17 @@ type LibraryFilter = "ALL" | "GAME" | "LAUNCHER" | "WEB_CLOUD" | "FAVORITES";
 
 interface VortexDashboardProps {
   user: UserDTO;
+  isMobile: boolean;
+  isLocalhost: boolean;
   onLogout: () => void;
 }
 
-export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
+export function VortexDashboard({
+  user,
+  isMobile,
+  isLocalhost,
+  onLogout,
+}: VortexDashboardProps) {
   const [section, setSection] = useState<NavSection>("library");
   const [filter, setFilter] = useState<LibraryFilter>("ALL");
   const [search, setSearch] = useState("");
@@ -532,13 +541,20 @@ export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
               </select>
             </div>
 
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-cyan-500 via-sky-500 to-violet-600 hover:brightness-110 text-white shadow-lg shadow-cyan-500/20 flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              Add New Game
-            </button>
+            {isMobile ? (
+              <div className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-500/10 text-cyan-200 border border-cyan-500/30 flex items-center gap-1.5">
+                <Shield className="w-3.5 h-3.5 text-cyan-400" />
+                Mobile Safe Mode
+              </div>
+            ) : (
+              <button
+                onClick={() => setShowAddModal(true)}
+                className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-cyan-500 via-sky-500 to-violet-600 hover:brightness-110 text-white shadow-lg shadow-cyan-500/20 flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                Add New Game
+              </button>
+            )}
           </div>
         </header>
 
@@ -694,20 +710,32 @@ export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3 shrink-0">
-                      <button
-                        onClick={() => setShowAddModal(true)}
-                        className="px-5 py-3 rounded-2xl text-sm font-bold bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-500 hover:brightness-110 text-slate-950 shadow-lg shadow-cyan-500/25 inline-flex items-center gap-2 transition cursor-pointer"
-                      >
-                        <Plus className="w-4 h-4" />
-                        Add New Game
-                      </button>
-                      <button
-                        onClick={() => setSection("devices")}
-                        className="px-4 py-3 rounded-2xl text-sm font-semibold bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 inline-flex items-center gap-2 transition cursor-pointer"
-                      >
-                        <Laptop className="w-4 h-4 text-cyan-400" />
-                        Pair a PC
-                      </button>
+                      {isMobile ? (
+                        <div className="rounded-2xl bg-cyan-500/10 border border-cyan-500/30 px-4 py-3 text-xs text-cyan-100 flex items-center gap-2 max-w-xs">
+                          <Smartphone className="w-4 h-4 text-cyan-400 shrink-0" />
+                          <span>
+                            Adding &amp; downloading game files is disabled on
+                            mobile for safety. Add games from a PC.
+                          </span>
+                        </div>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() => setShowAddModal(true)}
+                            className="px-5 py-3 rounded-2xl text-sm font-bold bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-500 hover:brightness-110 text-slate-950 shadow-lg shadow-cyan-500/25 inline-flex items-center gap-2 transition cursor-pointer"
+                          >
+                            <Plus className="w-4 h-4" />
+                            Add New Game
+                          </button>
+                          <button
+                            onClick={() => setSection("devices")}
+                            className="px-4 py-3 rounded-2xl text-sm font-semibold bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 inline-flex items-center gap-2 transition cursor-pointer"
+                          >
+                            <Laptop className="w-4 h-4 text-cyan-400" />
+                            Pair a PC
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -910,7 +938,12 @@ export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
           )}
 
           {section === "saves" && (
-            <CloudSavesView games={games} saves={saves} onRefresh={fetchAll} />
+            <CloudSavesView
+              games={games}
+              saves={saves}
+              isMobile={isMobile}
+              onRefresh={fetchAll}
+            />
           )}
 
           {section === "accounts" && (
@@ -924,10 +957,15 @@ export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
       </div>
 
       {/* Modals */}
-      {showAddModal && (
+      {showAddModal && !isMobile && (
         <AddGameModal
           existingGames={games}
           accounts={accounts}
+          devices={devices}
+          isLocalhost={isLocalhost}
+          initialSourceDeviceId={
+            targetDeviceId === "DIRECT" ? null : targetDeviceId
+          }
           onClose={() => setShowAddModal(false)}
           onAddedMany={(newGames) => {
             setGames((prev) => [...newGames, ...prev]);
@@ -939,6 +977,7 @@ export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
               "success"
             );
           }}
+          onDevicesChanged={fetchAll}
         />
       )}
 
@@ -948,6 +987,7 @@ export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
           accounts={accounts}
           devices={devices}
           selectedDeviceId={targetDeviceId === "DIRECT" ? null : targetDeviceId}
+          isMobile={isMobile}
           onClose={() => setSelectedGame(null)}
           onUpdated={(updated) => {
             setGames((prev) =>

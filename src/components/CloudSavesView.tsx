@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Cloud, Download, Loader2, Trash2, Upload } from "lucide-react";
+import { Cloud, Download, Loader2, Shield, Trash2, Upload } from "lucide-react";
 import type { CloudSaveDTO, GameDTO } from "@/lib/types";
 
 interface CloudSavesViewProps {
   games: GameDTO[];
   saves: CloudSaveDTO[];
+  isMobile?: boolean;
   onRefresh: () => void;
 }
 
@@ -20,6 +21,7 @@ function formatBytes(bytes: number): string {
 export function CloudSavesView({
   games,
   saves,
+  isMobile = false,
   onRefresh,
 }: CloudSavesViewProps) {
   const [selectedGameId, setSelectedGameId] = useState(games[0]?.id || "");
@@ -77,52 +79,64 @@ export function CloudSavesView({
       </div>
 
       {/* Quick Upload Panel */}
-      <div className="glass-panel rounded-2xl p-5 space-y-3">
-        <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-          <Upload className="w-4 h-4 text-cyan-400" />
-          Upload a Save Snapshot
-        </h3>
-        {games.length === 0 ? (
-          <p className="text-xs text-slate-400">
-            Add at least one game to your library first to upload cloud saves.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <select
-              value={selectedGameId || games[0]?.id}
-              onChange={(e) => setSelectedGameId(e.target.value)}
-              className="md:col-span-4 rounded-xl bg-slate-950/80 border border-white/10 px-3.5 py-2.5 text-sm text-white"
-            >
-              {games.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.title}
-                </option>
-              ))}
-            </select>
-            <input
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder="Snapshot label (e.g. Before Ender Dragon)"
-              className="md:col-span-5 rounded-xl bg-slate-950/80 border border-white/10 px-3.5 py-2.5 text-sm text-white"
-            />
-            <label className="md:col-span-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 text-white text-sm font-semibold flex items-center justify-center gap-2 py-2.5 cursor-pointer">
-              {uploading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Upload className="w-4 h-4" />
-              )}
-              Choose File
-              <input
-                type="file"
-                className="hidden"
-                onChange={handleUpload}
-                disabled={uploading}
-              />
-            </label>
+      {isMobile ? (
+        <div className="rounded-2xl bg-cyan-500/10 border border-cyan-500/30 p-4 flex items-start gap-3">
+          <Shield className="w-5 h-5 text-cyan-300 shrink-0 mt-0.5" />
+          <div className="text-xs text-slate-200 leading-relaxed">
+            <strong className="text-cyan-200">Mobile Safe Mode:</strong>{" "}
+            Downloading or uploading local game files is disabled on mobile for
+            your safety. You can view your synced snapshots here and download or
+            sync them from any computer.
           </div>
-        )}
-        {msg && <p className="text-xs text-cyan-300">{msg}</p>}
-      </div>
+        </div>
+      ) : (
+        <div className="glass-panel rounded-2xl p-5 space-y-3">
+          <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+            <Upload className="w-4 h-4 text-cyan-400" />
+            Upload a Save Snapshot
+          </h3>
+          {games.length === 0 ? (
+            <p className="text-xs text-slate-400">
+              Add at least one game to your library first to upload cloud saves.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+              <select
+                value={selectedGameId || games[0]?.id}
+                onChange={(e) => setSelectedGameId(e.target.value)}
+                className="md:col-span-4 rounded-xl bg-slate-950/80 border border-white/10 px-3.5 py-2.5 text-sm text-white"
+              >
+                {games.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.title}
+                  </option>
+                ))}
+              </select>
+              <input
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="Snapshot label (e.g. Before Ender Dragon)"
+                className="md:col-span-5 rounded-xl bg-slate-950/80 border border-white/10 px-3.5 py-2.5 text-sm text-white"
+              />
+              <label className="md:col-span-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 text-white text-sm font-semibold flex items-center justify-center gap-2 py-2.5 cursor-pointer">
+                {uploading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Upload className="w-4 h-4" />
+                )}
+                Choose File
+                <input
+                  type="file"
+                  className="hidden"
+                  onChange={handleUpload}
+                  disabled={uploading}
+                />
+              </label>
+            </div>
+          )}
+          {msg && <p className="text-xs text-cyan-300">{msg}</p>}
+        </div>
+      )}
 
       {/* Filter & List */}
       <div className="flex items-center justify-between gap-4">
@@ -190,12 +204,18 @@ export function CloudSavesView({
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <a
-                  href={`/api/saves/${save.id}/download`}
-                  className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white flex items-center gap-1.5"
-                >
-                  <Download className="w-3.5 h-3.5" /> Download
-                </a>
+                {isMobile ? (
+                  <span className="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-[11px] text-slate-400 flex items-center gap-1">
+                    <Shield className="w-3 h-3 text-cyan-400" /> PC Only
+                  </span>
+                ) : (
+                  <a
+                    href={`/api/saves/${save.id}/download`}
+                    className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white flex items-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5" /> Download
+                  </a>
+                )}
                 <button
                   onClick={() => handleDelete(save.id)}
                   className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"

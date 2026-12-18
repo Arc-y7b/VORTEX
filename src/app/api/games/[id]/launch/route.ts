@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getClientContext } from "@/lib/request-context";
 
 const launchSchema = z.object({
   mode: z.enum(["COMPANION", "PROTOCOL", "WEB", "LOCAL"]).default("PROTOCOL"),
@@ -145,8 +146,19 @@ export async function POST(
     return NextResponse.json({ job, launchUri: game.launchUri });
   }
 
-  // 2. Direct Local Executable launch (when added from installed apps or Browse...)
+  // 2. Direct Local Executable launch (ONLY when sitting directly at the local host PC)
   if (mode === "LOCAL" || (!game.launchUri && game.executablePath)) {
+    const ctx = await getClientContext();
+    if (!ctx.isLocalhost) {
+      return NextResponse.json(
+        {
+          error: ctx.isMobile
+            ? "Select a paired PC in the top bar to remotely launch this game from mobile."
+            : "Select this computer's paired VORTEX Companion in the top bar to launch games on this machine.",
+        },
+        { status: 403 }
+      );
+    }
     if (!game.executablePath) {
       return NextResponse.json(
         { error: "No executable path configured for this game" },

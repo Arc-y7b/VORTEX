@@ -91,6 +91,15 @@ export async function POST(req: Request) {
     };
   });
 
+  const browseRequests = await prisma.browseRequest.findMany({
+    where: {
+      deviceId: device.id,
+      status: "PENDING",
+    },
+    orderBy: { createdAt: "asc" },
+    take: 5,
+  });
+
   return NextResponse.json({
     ok: true,
     device: {
@@ -99,5 +108,10 @@ export async function POST(req: Request) {
       owner: device.user.displayName,
     },
     jobs: payloadJobs,
+    browseRequests: browseRequests.map((b) => ({
+      id: b.id,
+      dir: b.dir,
+      showHidden: b.showHidden,
+    })),
   });
 }

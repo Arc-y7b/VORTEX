@@ -207,7 +207,18 @@ export function DevicesView({ devices, onRefresh }: DevicesViewProps) {
               let detectedApps: string[] = [];
               if (dev.detectedAppsJson) {
                 try {
-                  detectedApps = JSON.parse(dev.detectedAppsJson);
+                  const parsed = JSON.parse(dev.detectedAppsJson);
+                  if (Array.isArray(parsed)) {
+                    detectedApps = parsed
+                      .map((item) =>
+                        typeof item === "string"
+                          ? item
+                          : typeof item?.name === "string"
+                            ? item.name
+                            : ""
+                      )
+                      .filter(Boolean);
+                  }
                 } catch {
                   detectedApps = [];
                 }
@@ -270,9 +281,9 @@ export function DevicesView({ devices, onRefresh }: DevicesViewProps) {
                   {detectedApps.length > 0 && (
                     <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-white/5">
                       <span className="text-[10px] uppercase tracking-wider text-slate-500 mr-1">
-                        Detected:
+                        Scanned ({detectedApps.length} apps):
                       </span>
-                      {detectedApps.map((app) => (
+                      {detectedApps.slice(0, 8).map((app) => (
                         <span
                           key={app}
                           className="text-[11px] px-2 py-0.5 rounded-md bg-cyan-500/10 text-cyan-200 border border-cyan-500/20"
@@ -280,6 +291,11 @@ export function DevicesView({ devices, onRefresh }: DevicesViewProps) {
                           {app}
                         </span>
                       ))}
+                      {detectedApps.length > 8 && (
+                        <span className="text-[11px] text-slate-400">
+                          +{detectedApps.length - 8} more
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>

@@ -26,6 +26,7 @@ interface GameDetailModalProps {
   accounts: LinkedAccountDTO[];
   devices: DeviceDTO[];
   selectedDeviceId: string | null;
+  isMobile?: boolean;
   onClose: () => void;
   onUpdated: (game: GameDTO) => void;
   onDeleted: (gameId: string) => void;
@@ -46,6 +47,7 @@ export function GameDetailModal({
   accounts,
   devices,
   selectedDeviceId,
+  isMobile = false,
   onClose,
   onUpdated,
   onDeleted,
@@ -483,37 +485,39 @@ export function GameDetailModal({
 
           {tab === "saves" && (
             <div className="space-y-4">
-              <div className="rounded-xl bg-slate-950/70 border border-white/10 p-4 space-y-3">
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    value={saveLabel}
-                    onChange={(e) => setSaveLabel(e.target.value)}
-                    placeholder="Snapshot label (e.g. Survival World Day 40)"
-                    className="flex-1 rounded-xl bg-slate-900 border border-white/10 px-3.5 py-2 text-sm text-white"
-                  />
-                  <label className="px-4 py-2 rounded-xl text-xs font-semibold bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition flex items-center justify-center gap-2 cursor-pointer">
-                    {uploading ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Upload className="w-4 h-4" />
-                    )}
-                    Upload Save (.zip / file)
+              {!isMobile && (
+                <div className="rounded-xl bg-slate-950/70 border border-white/10 p-4 space-y-3">
+                  <div className="flex flex-col sm:flex-row gap-2">
                     <input
-                      type="file"
-                      className="hidden"
-                      onChange={handleUploadSave}
-                      disabled={uploading}
+                      value={saveLabel}
+                      onChange={(e) => setSaveLabel(e.target.value)}
+                      placeholder="Snapshot label (e.g. Survival World Day 40)"
+                      className="flex-1 rounded-xl bg-slate-900 border border-white/10 px-3.5 py-2 text-sm text-white"
                     />
-                  </label>
+                    <label className="px-4 py-2 rounded-xl text-xs font-semibold bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition flex items-center justify-center gap-2 cursor-pointer">
+                      {uploading ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Upload className="w-4 h-4" />
+                      )}
+                      Upload Save (.zip / file)
+                      <input
+                        type="file"
+                        className="hidden"
+                        onChange={handleUploadSave}
+                        disabled={uploading}
+                      />
+                    </label>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Tip: When running the VORTEX Companion on your PC, saves in{" "}
+                    <code className="text-cyan-300">
+                      {game.savePath || "your configured save folder"}
+                    </code>{" "}
+                    are zipped &amp; synced here automatically!
+                  </p>
                 </div>
-                <p className="text-[11px] text-slate-400">
-                  Tip: When running the VORTEX Companion on your PC, saves in{" "}
-                  <code className="text-cyan-300">
-                    {game.savePath || "your configured save folder"}
-                  </code>{" "}
-                  are zipped & synced here automatically!
-                </p>
-              </div>
+              )}
 
               {saves.length === 0 ? (
                 <div className="text-center py-8 text-slate-400 text-sm">
@@ -537,12 +541,14 @@ export function GameDetailModal({
                         </p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <a
-                          href={`/api/saves/${s.id}/download`}
-                          className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-medium text-white flex items-center gap-1"
-                        >
-                          <Download className="w-3.5 h-3.5" /> Download
-                        </a>
+                        {!isMobile && (
+                          <a
+                            href={`/api/saves/${s.id}/download`}
+                            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-medium text-white flex items-center gap-1"
+                          >
+                            <Download className="w-3.5 h-3.5" /> Download
+                          </a>
+                        )}
                         <button
                           onClick={() => handleDeleteSave(s.id)}
                           className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"

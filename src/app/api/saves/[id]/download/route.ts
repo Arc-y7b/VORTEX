@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDeviceFromAuthHeader, getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getClientContext } from "@/lib/request-context";
 import { readCloudArchive } from "@/lib/storage";
 
 export async function GET(
@@ -11,6 +12,16 @@ export async function GET(
   const device = user
     ? null
     : await getDeviceFromAuthHeader(req.headers.get("authorization"));
+
+  if (user && !device) {
+    const ctx = await getClientContext();
+    if (ctx.isMobile) {
+      return NextResponse.json(
+        { error: "File downloads are disabled on mobile devices for safety." },
+        { status: 403 }
+      );
+    }
+  }
 
   const userId = user?.id || device?.userId;
   if (!userId) {

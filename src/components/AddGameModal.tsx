@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Copy,
   Eye,
   EyeOff,
   FileCode2,
@@ -15,15 +16,19 @@ import {
   Gamepad2,
   Globe,
   HardDrive,
+  Laptop,
   Layers,
   Link2,
   Loader2,
+  Monitor,
+  Plus,
   RefreshCw,
   Search,
+  Terminal,
   X,
 } from "lucide-react";
 import { PLATFORM_META, type GameCategory, type GamePlatform } from "@/lib/catalog";
-import type { GameDTO, LinkedAccountDTO } from "@/lib/types";
+import type { DeviceDTO, GameDTO, LinkedAccountDTO } from "@/lib/types";
 
 interface DetectedProgram {
   id: string;
@@ -49,8 +54,12 @@ interface BrowseEntry {
 interface AddGameModalProps {
   existingGames: GameDTO[];
   accounts: LinkedAccountDTO[];
+  devices: DeviceDTO[];
+  isLocalhost: boolean;
+  initialSourceDeviceId: string | null;
   onClose: () => void;
   onAddedMany: (games: GameDTO[]) => void;
+  onDevicesChanged: () => void;
 }
 
 type ModalView = "list" | "browse" | "manual";
@@ -73,14 +82,41 @@ function cleanFileTitle(fileName: string): string {
 export function AddGameModal({
   existingGames,
   accounts,
+  devices,
+  isLocalhost,
+  initialSourceDeviceId,
   onClose,
   onAddedMany,
+  onDevicesChanged,
 }: AddGameModalProps) {
   const [view, setView] = useState<ModalView>("list");
 
+  // Which computer are we scanning? "LOCAL" is ONLY allowed when accessed from localhost!
+  const defaultSource = useMemo(() => {
+    if (initialSourceDeviceId && devices.some((d) => d.id === initialSourceDeviceId)) {
+      return initialSourceDeviceId;
+    }
+    if (isLocalhost) return "LOCAL";
+    const onlineDev = devices.find(
+      (d) => d.status === "ONLINE" || d.status === "IN_GAME"
+    );
+    return onlineDev?.id || devices[0]?.id || "PAIR_NEW";
+  }, [initialSourceDeviceId, isLocalhost, devices]);
+
+  const [sourceDeviceId, setSourceDeviceId] = useState<string>(defaultSource);
+
+  // Quick inline pair-new-computer state (for when user opens VORTEX on a new PC)
+  const [newPcName, setNewPcName] = useState("");
+  const [newPcPlatform, setNewPcPlatform] = useState<"WINDOWS" | "MACOS" | "LINUX">(
+    "WINDOWS"
+  );
+  const [pairingLoading, setPairingLoading] = useState(false);
+  const [pairedCommand, setPairedCommand] = useState<string | null>(null);
+  const [copiedCmd, setCopiedCmd] = useState(false);
+
   // Installed apps list state
   const [programs, setPrograms] = useState<DetectedProgram[]>([]);
-  const [loadingApps, setLoadingApps] = useState(true);
+  const [loadingApps, setLoadingApps] = useState(false);
   const [search, setSearch] = useState("");
   const [onlyGamesFilter, setOnlyGamesFilter] = useState(false);
   const [sortAsc, setSortAsc] = useState(true);
@@ -112,70 +148,135 @@ export function AddGameModal({
   const [manualSavePath, setManualSavePath] = useState("");
   const [manualAccountId, setManualAccountId] = useState("");
 
+  const activeDevice = useMemo(
+    () => devices.find((d) => d.id === sourceDeviceId) || null,
+    [devices, sourceDeviceId]
+  );
+
   const existingTitleSet = useMemo(
     () => new Set(existingGames.map((g) => g.title.toLowerCase())),
     [existingGames]
   );
 
-  const loadSystemApps = useCallback(async () => {
-    setLoadingApps(true);
+  const loadProgramsForSource = useCallback(async (sourceId: string) => {
     setError(null);
+    setSelectedIds(new Set());
+
+    if (sourceId === "PAIR_NEW") {
+      setPrograms([]);
+      setLoadingApps(false);
+      return;
+    }
+
+    setLoadingApps(true);
     try {
-      const res = await fetch("/api/system/apps");
+      const endpoint =
+        sourceId === "LOCAL"
+          ? "/api/system/apps"
+          : `/api/devices/${sourceId}/apps`;
+
+      const res = await fetch(endpoint);
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Could not scan installed applications");
+        setPrograms([]);
+        setError(data.error || "Could not load installed programs");
         return;
       }
-      setPrograms((prev) => {
-        // Keep any previously browsed custom entries at the top
-        const browsed = prev.filter((p) => p.source === "Browsed");
-        const scanned: DetectedProgram[] = data.programs || [];
-        return [...browsed, ...scanned];
-      });
+      setPrograms(data.programs || []);
     } catch {
-      setError("Failed to scan installed programs on this device.");
+      setError("Failed to scan installed programs.");
     } finally {
       setLoadingApps(false);
     }
   }, []);
 
   useEffect(() => {
-    loadSystemApps();
-  }, [loadSystemApps]);
+    loadProgramsForSource(sourceDeviceId);
+  }, [sourceDeviceId, loadProgramsForSource]);
 
   const loadDirectory = useCallback(
     async (dir?: string, hiddenOverride?: boolean) => {
       setLoadingDir(true);
       setBrowseError(null);
       setSelectedFile(null);
+
+      const useHidden = hiddenOverride ?? showHidden;
+
       try {
-        const params = new URLSearchParams();
-        if (dir) params.set("dir", dir);
-        if (hiddenOverride ?? showHidden) params.set("hidden", "true");
-        const res = await fetch(`/api/system/browse?${params.toString()}`);
-        const data = await res.json();
-        if (!res.ok) {
-          setBrowseError(data.error || "Cannot open folder");
+        if (sourceDeviceId === "LOCAL") {
+          const params = new URLSearchParams();
+          if (dir) params.set("dir", dir);
+          if (useHidden) params.set("hidden", "true");
+          const res = await fetch(`/api/system/browse?${params.toString()}`);
+          const data = await res.json();
+          if (!res.ok) {
+            setBrowseError(data.error || "Cannot open folder");
+            return;
+          }
+          setCurrentDir(data.currentDir);
+          setPathInput(data.currentDir);
+          setParentDir(data.parentDir);
+          setQuickPlaces(data.quickPlaces || []);
+          setEntries(data.entries || []);
           return;
         }
-        setCurrentDir(data.currentDir);
-        setPathInput(data.currentDir);
-        setParentDir(data.parentDir);
-        setQuickPlaces(data.quickPlaces || []);
-        setEntries(data.entries || []);
+
+        if (sourceDeviceId === "PAIR_NEW") {
+          setBrowseError("Pair this computer first to browse its folders.");
+          return;
+        }
+
+        // Remote paired PC Browse via Companion Agent!
+        const createRes = await fetch(`/api/devices/${sourceDeviceId}/browse`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            dir: dir || null,
+            showHidden: useHidden,
+          }),
+        });
+        const createData = await createRes.json();
+        if (!createRes.ok) {
+          setBrowseError(createData.error || "Device is offline");
+          return;
+        }
+
+        const requestId: string = createData.requestId;
+        // Poll until companion answers (up to ~15s)
+        for (let attempt = 0; attempt < 25; attempt++) {
+          await new Promise((r) => setTimeout(r, 600));
+          const pollRes = await fetch(
+            `/api/devices/${sourceDeviceId}/browse?requestId=${encodeURIComponent(requestId)}`
+          );
+          const pollData = await pollRes.json();
+          if (pollData.status === "COMPLETED" && pollData.data) {
+            setCurrentDir(pollData.data.currentDir);
+            setPathInput(pollData.data.currentDir);
+            setParentDir(pollData.data.parentDir);
+            setQuickPlaces(pollData.data.quickPlaces || []);
+            setEntries(pollData.data.entries || []);
+            return;
+          }
+          if (pollData.status === "FAILED") {
+            setBrowseError(pollData.error || "Could not read folder on device");
+            return;
+          }
+        }
+        setBrowseError(
+          "Timed out waiting for that computer's VORTEX Companion. Make sure it's running."
+        );
       } catch {
         setBrowseError("Error reading folder contents.");
       } finally {
         setLoadingDir(false);
       }
     },
-    [showHidden]
+    [showHidden, sourceDeviceId]
   );
 
   function openBrowseView() {
     setView("browse");
-    loadDirectory(currentDir || undefined);
+    loadDirectory(undefined);
   }
 
   function toggleSelect(id: string) {
@@ -214,6 +315,40 @@ export function AddGameModal({
     setView("list");
   }
 
+  async function handleQuickPair(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newPcName.trim()) return;
+    setPairingLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/devices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newPcName.trim(),
+          platform: newPcPlatform,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not pair device");
+        return;
+      }
+      const origin =
+        typeof window !== "undefined"
+          ? window.location.origin
+          : "http://localhost:3000";
+      setPairedCommand(
+        `npm run companion -- --server ${origin} --token ${data.device.pairingToken}`
+      );
+      setNewPcName("");
+      onDevicesChanged();
+      setSourceDeviceId(data.device.id);
+    } finally {
+      setPairingLoading(false);
+    }
+  }
+
   const visiblePrograms = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = programs.filter((p) => {
@@ -231,7 +366,6 @@ export function AddGameModal({
     });
 
     return [...list].sort((a, b) => {
-      // Keep newly browsed items visible near top when selected
       if (a.source === "Browsed" && b.source !== "Browsed") return -1;
       if (b.source === "Browsed" && a.source !== "Browsed") return 1;
       const cmp = a.name.localeCompare(b.name, undefined, {
@@ -281,7 +415,23 @@ export function AddGameModal({
         });
         if (res.ok) {
           const data = await res.json();
-          if (data.game) created.push(data.game);
+          if (data.game) {
+            // Also bind per-device executable path if added from a specific paired computer
+            if (sourceDeviceId !== "LOCAL" && sourceDeviceId !== "PAIR_NEW") {
+              await fetch(`/api/games/${data.game.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  deviceConfig: {
+                    deviceId: sourceDeviceId,
+                    executablePath: prog.executablePath,
+                    isInstalled: true,
+                  },
+                }),
+              }).catch(() => {});
+            }
+            created.push(data.game);
+          }
         }
       }
 
@@ -337,21 +487,12 @@ export function AddGameModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="glass-panel w-full max-w-3xl h-[85vh] max-h-[720px] flex flex-col rounded-2xl overflow-hidden shadow-2xl border border-white/15">
+      <div className="glass-panel w-full max-w-3xl h-[85vh] max-h-[740px] flex flex-col rounded-2xl overflow-hidden shadow-2xl border border-white/15">
         {/* Header */}
         <div className="flex items-start justify-between px-6 py-4 border-b border-white/10 bg-slate-950/60">
           <div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              {view === "browse" && (
-                <button
-                  onClick={() => setView("list")}
-                  className="p-1 -ml-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
-                  title="Back to program list"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                </button>
-              )}
-              {view === "manual" && (
+              {(view === "browse" || view === "manual") && (
                 <button
                   onClick={() => setView("list")}
                   className="p-1 -ml-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
@@ -361,17 +502,21 @@ export function AddGameModal({
                 </button>
               )}
               {view === "browse"
-                ? "Add New Game — Browse Files"
+                ? `Add New Game — Browse ${
+                    sourceDeviceId === "LOCAL"
+                      ? "This Computer"
+                      : activeDevice?.name || "Device"
+                  }`
                 : view === "manual"
                   ? "Add New Game — Manual / Web Link"
                   : "Add New Game"}
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
               {view === "browse"
-                ? "Navigate to a game folder and select its executable or launcher file."
+                ? "Navigate to a game folder on this computer and pick its executable file."
                 : view === "manual"
-                  ? "Enter a web/cloud game URL, protocol URI, or custom path manually."
-                  : "Select the programs you'd like to add to your VORTEX Library, or click Browse... to find a game file."}
+                  ? "Add a web/cloud game URL, protocol link, or custom path manually."
+                  : "Select programs installed on this computer to add to your VORTEX Library, or click Browse... to pick a file."}
             </p>
           </div>
           <button
@@ -382,17 +527,173 @@ export function AddGameModal({
           </button>
         </div>
 
+        {/* Computer Source Selector Bar */}
+        {view !== "manual" && (
+          <div className="px-6 py-2.5 bg-slate-950/40 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs">
+              <Monitor className="w-3.5 h-3.5 text-cyan-400" />
+              <span className="text-slate-400">Scanning computer:</span>
+              <select
+                value={sourceDeviceId}
+                onChange={(e) => {
+                  setSourceDeviceId(e.target.value);
+                  setCurrentDir("");
+                  setView("list");
+                }}
+                className="rounded-lg bg-slate-900 border border-white/10 px-2.5 py-1 text-xs font-semibold text-white focus:outline-none focus:border-cyan-400"
+              >
+                {isLocalhost && (
+                  <option value="LOCAL">This Computer (Local)</option>
+                )}
+                {devices.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} ({d.platform} • {d.status})
+                  </option>
+                ))}
+                <option value="PAIR_NEW">+ Pair a New Computer...</option>
+              </select>
+            </div>
+
+            {!isLocalhost && (
+              <span className="text-[11px] text-cyan-300/90">
+                Showing only the selected computer&apos;s own apps
+              </span>
+            )}
+          </div>
+        )}
+
+        {pairedCommand && (
+          <div className="mx-6 mt-3 rounded-xl bg-cyan-500/10 border border-cyan-400/35 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-cyan-200 flex items-center gap-1.5">
+                <Terminal className="w-3.5 h-3.5" /> Run on this new computer to
+                scan its apps:
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(pairedCommand);
+                  setCopiedCmd(true);
+                  setTimeout(() => setCopiedCmd(false), 2000);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-cyan-500 text-slate-950 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+              >
+                {copiedCmd ? (
+                  <>
+                    <Check className="w-3 h-3" /> Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3" /> Copy
+                  </>
+                )}
+              </button>
+            </div>
+            <pre className="text-[11px] text-cyan-200 bg-slate-950/80 rounded-lg p-2 overflow-x-auto">
+              {pairedCommand}
+            </pre>
+            <p className="text-[10px] text-slate-300">
+              Once running, click the refresh button below and this
+              computer&apos;s installed games &amp; folders will appear right
+              here!
+            </p>
+          </div>
+        )}
+
         {error && (
           <div className="mx-6 mt-3 rounded-xl bg-rose-500/10 border border-rose-500/30 px-4 py-2 text-xs text-rose-300">
             {error}
           </div>
         )}
 
-        {/* VIEW 1: STEAM-STYLE INSTALLED APPS LIST */}
-        {view === "list" && (
+        {/* VIEW 1: STEAM-STYLE INSTALLED APPS LIST (OR PAIR NEW PC) */}
+        {view === "list" && sourceDeviceId === "PAIR_NEW" && (
+          <div className="p-6 overflow-y-auto flex-1 flex items-center justify-center">
+            <form
+              onSubmit={handleQuickPair}
+              className="w-full max-w-md rounded-2xl bg-slate-950/70 border border-white/10 p-6 space-y-4"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-300">
+                  <Laptop className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">
+                    Connect This Computer to VORTEX
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    So VORTEX scans <strong>this</strong> computer&apos;s apps
+                    and files (not your other PC).
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">
+                  Computer Name *
+                </label>
+                <input
+                  required
+                  value={newPcName}
+                  onChange={(e) => setNewPcName(e.target.value)}
+                  placeholder="e.g. School Laptop, Living Room PC"
+                  className="w-full rounded-xl bg-slate-900 border border-white/10 px-3.5 py-2 text-sm text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">
+                  Operating System
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(["WINDOWS", "MACOS", "LINUX"] as const).map((os) => (
+                    <button
+                      key={os}
+                      type="button"
+                      onClick={() => setNewPcPlatform(os)}
+                      className={`py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        newPcPlatform === os
+                          ? "bg-cyan-500/20 text-cyan-300 border-cyan-400/50"
+                          : "bg-slate-900 text-slate-400 border-white/10"
+                      }`}
+                    >
+                      {os}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={pairingLoading}
+                className="w-full py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {pairingLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Plus className="w-4 h-4" />
+                )}
+                Pair This Computer
+              </button>
+
+              <div className="pt-2 border-t border-white/10 flex justify-between items-center text-[11px] text-slate-400">
+                <span>Adding a browser/cloud game instead?</span>
+                <button
+                  type="button"
+                  onClick={() => setView("manual")}
+                  className="text-cyan-300 hover:underline font-semibold cursor-pointer"
+                >
+                  Manual / URL →
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {view === "list" && sourceDeviceId !== "PAIR_NEW" && (
           <>
             {/* Search & Filter Row */}
-            <div className="px-6 pt-4 pb-3 space-y-2.5">
+            <div className="px-6 pt-3.5 pb-2.5 space-y-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative flex-1 min-w-[200px]">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -433,7 +734,7 @@ export function AddGameModal({
 
                 <button
                   type="button"
-                  onClick={loadSystemApps}
+                  onClick={() => loadProgramsForSource(sourceDeviceId)}
                   disabled={loadingApps}
                   className="p-2 rounded-xl bg-slate-950/80 border border-white/10 text-slate-400 hover:text-white transition cursor-pointer"
                   title="Rescan installed apps"
@@ -474,19 +775,21 @@ export function AddGameModal({
               {loadingApps ? (
                 <div className="h-full flex flex-col items-center justify-center gap-2 text-slate-400 text-sm py-12">
                   <Loader2 className="w-6 h-6 animate-spin text-cyan-400" />
-                  Scanning installed programs on this device...
+                  Scanning installed programs...
                 </div>
               ) : visiblePrograms.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center gap-3 text-center px-6 py-12">
                   <FolderOpen className="w-10 h-10 text-slate-600" />
                   <div className="space-y-1">
                     <p className="text-sm font-semibold text-slate-200">
-                      Can&apos;t find your game in this list?
+                      {activeDevice && activeDevice.status === "OFFLINE"
+                        ? `${activeDevice.name} hasn't reported its apps yet`
+                        : "Can't find your game in this list?"}
                     </p>
                     <p className="text-xs text-slate-400 max-w-sm">
-                      Click <strong>Browse...</strong> below to open your
-                      folders and pick the game file directly, or use{" "}
-                      <strong>Manual / URL</strong> for web games.
+                      {activeDevice && activeDevice.status === "OFFLINE"
+                        ? `Start the VORTEX Companion on ${activeDevice.name} and click the refresh button to load its installed apps.`
+                        : "Click Browse... below to open your folders and pick the game file directly, or use Manual / URL for web games."}
                     </p>
                   </div>
                   <button
@@ -567,7 +870,7 @@ export function AddGameModal({
               )}
             </div>
 
-            {/* Footer (Steam layout: Browse on left, Add Selected + Cancel on right) */}
+            {/* Footer */}
             <div className="px-6 py-4 flex flex-wrap items-center justify-between gap-3 bg-slate-950/40 mt-3 border-t border-white/10">
               <div className="flex items-center gap-2">
                 <button
@@ -615,11 +918,10 @@ export function AddGameModal({
           </>
         )}
 
-        {/* VIEW 2: REAL FILE & FOLDER BROWSER */}
+        {/* VIEW 2: REAL PER-COMPUTER FILE & FOLDER BROWSER */}
         {view === "browse" && (
           <>
-            {/* Address Bar + Quick Places */}
-            <div className="px-6 pt-4 pb-3 space-y-2.5 border-b border-white/10">
+            <div className="px-6 pt-3.5 pb-3 space-y-2.5 border-b border-white/10">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -662,7 +964,7 @@ export function AddGameModal({
                       ? "bg-cyan-500/20 border-cyan-500/40 text-cyan-200"
                       : "bg-slate-950/80 border-white/10 text-slate-400 hover:text-white"
                   }`}
-                  title={showHidden ? "Hide hidden folders" : "Show hidden folders (like .local)"}
+                  title={showHidden ? "Hide hidden folders" : "Show hidden folders"}
                 >
                   {showHidden ? (
                     <Eye className="w-4 h-4" />
@@ -676,7 +978,7 @@ export function AddGameModal({
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {quickPlaces.map((place) => (
                     <button
-                      key={place.path}
+                      key={`${place.label}-${place.path}`}
                       type="button"
                       onClick={() => loadDirectory(place.path)}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
@@ -709,12 +1011,13 @@ export function AddGameModal({
               </div>
             )}
 
-            {/* File Listing */}
             <div className="flex-1 overflow-y-auto px-6 py-2">
               {loadingDir ? (
                 <div className="h-full flex items-center justify-center gap-2 text-slate-400 text-sm">
                   <Loader2 className="w-5 h-5 animate-spin text-cyan-400" />
-                  Loading folder...
+                  {sourceDeviceId === "LOCAL"
+                    ? "Loading folder..."
+                    : `Reading folder on ${activeDevice?.name || "device"}...`}
                 </div>
               ) : visibleEntries.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-slate-500 text-xs py-10">
@@ -778,7 +1081,6 @@ export function AddGameModal({
               )}
             </div>
 
-            {/* Browse Footer */}
             <div className="px-6 py-4 border-t border-white/10 bg-slate-950/40 flex items-center justify-between gap-3">
               <div className="text-xs text-slate-400 truncate">
                 {selectedFile ? (

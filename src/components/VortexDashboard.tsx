@@ -19,6 +19,7 @@ import {
   Shield,
   Smartphone,
   Star,
+  Trash2,
   UserCheck,
   Wifi,
   X,
@@ -72,6 +73,8 @@ export function VortexDashboard({
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedGame, setSelectedGame] = useState<GameDTO | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [toast, setToast] = useState<{
     title: string;
     subtitle: string;
@@ -201,6 +204,29 @@ export function VortexDashboard({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isFavorite: next }),
     });
+  }
+
+  async function handleDeleteGame(game: GameDTO) {
+    setDeletingId(game.id);
+    try {
+      const res = await fetch(`/api/games/${game.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        showToast("Delete failed", "Could not remove game from library.", "error");
+        return;
+      }
+      setGames((prev) => prev.filter((g) => g.id !== game.id));
+      if (selectedGame?.id === game.id) setSelectedGame(null);
+      setConfirmDeleteId(null);
+      showToast(
+        `Deleted ${game.title}`,
+        "Removed from your VORTEX library.",
+        "info"
+      );
+    } catch {
+      showToast("Delete failed", "Network error while deleting game.", "error");
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   async function handleLaunch(game: GameDTO, syncSavesBefore = true) {
@@ -629,6 +655,32 @@ export function VortexDashboard({
                         <Settings2 className="w-4 h-4" />
                         Configure
                       </button>
+                      {confirmDeleteId === featuredGame.id ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            disabled={deletingId === featuredGame.id}
+                            onClick={() => handleDeleteGame(featuredGame)}
+                            className="px-3.5 py-3.5 rounded-2xl font-bold text-xs bg-rose-500 hover:bg-rose-400 text-white transition cursor-pointer"
+                          >
+                            Confirm Delete
+                          </button>
+                          <button
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="p-3.5 rounded-2xl bg-white/10 hover:bg-white/15 text-slate-300 cursor-pointer"
+                            title="Cancel"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setConfirmDeleteId(featuredGame.id)}
+                          className="p-3.5 rounded-2xl bg-white/10 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-white/10 transition cursor-pointer"
+                          title="Delete game"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -905,28 +957,57 @@ export function VortexDashboard({
                           </div>
 
                           <div className="flex items-center gap-2 pt-2 border-t border-white/5">
-                            <button
-                              onClick={() =>
-                                handleLaunch(game, game.autoSyncSaves)
-                              }
-                              className="flex-1 py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 active:scale-[0.98] text-white flex items-center justify-center gap-1.5 shadow-md shadow-cyan-500/20 transition cursor-pointer"
-                            >
-                              {game.category === "WEB_CLOUD" ? (
-                                <ExternalLink className="w-3.5 h-3.5" />
-                              ) : (
-                                <Play className="w-3.5 h-3.5 fill-current" />
-                              )}
-                              {targetDeviceId === "DIRECT"
-                                ? "Play"
-                                : "Launch on PC"}
-                            </button>
-                            <button
-                              onClick={() => setSelectedGame(game)}
-                              className="px-3 py-2.5 rounded-xl text-xs font-semibold bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 transition cursor-pointer"
-                              title="Configure launch & cloud saves"
-                            >
-                              <Settings2 className="w-4 h-4" />
-                            </button>
+                            {confirmDeleteId === game.id ? (
+                              <>
+                                <button
+                                  disabled={deletingId === game.id}
+                                  onClick={() => handleDeleteGame(game)}
+                                  className="flex-1 py-2.5 rounded-xl font-bold text-xs bg-rose-500 hover:bg-rose-400 text-white transition cursor-pointer"
+                                >
+                                  {deletingId === game.id
+                                    ? "Deleting..."
+                                    : "Confirm Delete"}
+                                </button>
+                                <button
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="px-3 py-2.5 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/15 text-slate-200 transition cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  onClick={() =>
+                                    handleLaunch(game, game.autoSyncSaves)
+                                  }
+                                  className="flex-1 py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 active:scale-[0.98] text-white flex items-center justify-center gap-1.5 shadow-md shadow-cyan-500/20 transition cursor-pointer"
+                                >
+                                  {game.category === "WEB_CLOUD" ? (
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <Play className="w-3.5 h-3.5 fill-current" />
+                                  )}
+                                  {targetDeviceId === "DIRECT"
+                                    ? "Play"
+                                    : "Launch on PC"}
+                                </button>
+                                <button
+                                  onClick={() => setSelectedGame(game)}
+                                  className="px-3 py-2.5 rounded-xl text-xs font-semibold bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 transition cursor-pointer"
+                                  title="Configure launch & cloud saves"
+                                >
+                                  <Settings2 className="w-4 h-4" />
+                                </button>
+                                <button
+                                  onClick={() => setConfirmDeleteId(game.id)}
+                                  className="px-3 py-2.5 rounded-xl text-xs font-semibold bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-white/10 transition cursor-pointer"
+                                  title="Delete game"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>

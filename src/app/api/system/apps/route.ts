@@ -10,6 +10,7 @@ export interface DetectedProgram {
   name: string;
   location: string;
   executablePath: string;
+  launchUri?: string | null;
   launchArgs: string | null;
   category: "GAME" | "LAUNCHER";
   platform: string;
@@ -188,6 +189,69 @@ async function scanLinuxDesktopApps(): Promise<DetectedProgram[]> {
   );
 }
 
+const IGNORED_STEAM_TOOLS = [
+  "proton",
+  "steam linux runtime",
+  "steamworks common redistributables",
+];
+
+async function scanSteamGames(): Promise<DetectedProgram[]> {
+  const home = os.homedir();
+  const steamAppsDirs = [
+    path.join(home, ".local/share/Steam/steamapps"),
+    path.join(home, ".steam/steam/steamapps"),
+    path.join(home, "Library/Application Support/Steam/steamapps"),
+    "C:\\Program Files (x86)\\Steam\\steamapps",
+  ];
+
+  const seenAppIds = new Set<string>();
+  const results: DetectedProgram[] = [];
+
+  for (const dir of steamAppsDirs) {
+    let files: string[];
+    try {
+      files = await fs.readdir(dir);
+    } catch {
+      continue;
+    }
+
+    for (const file of files) {
+      if (!/^appmanifest_\d+\.acf$/i.test(file)) continue;
+      try {
+        const content = await fs.readFile(path.join(dir, file), "utf-8");
+        const appId = content.match(/"appid"\s+"(\d+)"/i)?.[1];
+        const name = content.match(/"name"\s+"([^"]+)"/i)?.[1];
+        const installDir = content.match(/"installdir"\s+"([^"]+)"/i)?.[1];
+        if (!appId || !name || seenAppIds.has(appId)) continue;
+
+        const lower = name.toLowerCase();
+        if (IGNORED_STEAM_TOOLS.some((t) => lower.includes(t))) continue;
+
+        seenAppIds.add(appId);
+        const gameFolder = installDir
+          ? path.join(dir, "common", installDir)
+          : dir;
+        results.push({
+          id: `steam:${appId}`,
+          name,
+          location: `steam://rungameid/${appId}`,
+          executablePath: gameFolder,
+          launchUri: `steam://rungameid/${appId}`,
+          launchArgs: null,
+          category: "GAME",
+          platform: "STEAM",
+          isGameHint: true,
+          source: "Steam",
+        });
+      } catch {
+        // skip
+      }
+    }
+  }
+
+  return results;
+}
+
 async function scanMacApps(): Promise<DetectedProgram[]> {
   const dirs = ["/Applications", path.join(os.homedir(), "Applications")];
   const results: DetectedProgram[] = [];
@@ -308,6 +372,17 @@ export async function GET() {
   } else if (process.platform === "win32") {
     programs = await scanWindowsApps();
   }
+
+  const steamGames = await scanSteamGames();
+  const seenNames = new Set(programs.map((p) => p.name.toLowerCase()));
+  for (const sg of steamGames) {
+    if (!seenNames.has(sg.name.toLowerCase())) {
+      programs.push(sg);
+    }
+  }
+  programs.sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+  );
 
   return NextResponse.json({
     platform: process.platform,

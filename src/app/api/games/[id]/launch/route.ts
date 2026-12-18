@@ -1,10 +1,7 @@
-import { spawn } from "child_process";
-import fs from "fs/promises";
-import os from "os";
-import path from "path";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
+import { launchLocalProgram } from "@/lib/launcher";
 import { prisma } from "@/lib/prisma";
 import { getClientContext } from "@/lib/request-context";
 
@@ -13,60 +10,6 @@ const launchSchema = z.object({
   deviceId: z.string().optional().nullable(),
   syncSavesBefore: z.boolean().optional().default(true),
 });
-
-function expandLocalPath(raw: string): string {
-  let result = raw.trim();
-  if (result.startsWith("~/") || result === "~") {
-    result = path.join(os.homedir(), result.slice(1));
-  }
-  result = result.replace(/%([^%]+)%/g, (_m, envKey: string) => {
-    return process.env[envKey] || `%${envKey}%`;
-  });
-  return result;
-}
-
-async function resolveCommand(
-  executablePath: string,
-  launchArgs: string | null,
-  linkedAccount: {
-    handle: string;
-    profileId: string | null;
-    launchFlagTemplate: string | null;
-  } | null
-): Promise<{ cmd: string; args: string[] }> {
-  let cmd = expandLocalPath(executablePath);
-  const extraArgs: string[] = [];
-
-  if (cmd.endsWith(".desktop")) {
-    try {
-      const content = await fs.readFile(cmd, "utf-8");
-      const m = content.match(/^Exec=(.*)$/m);
-      if (m) {
-        const cleaned = m[1].replace(/%[fFuUdDnNickvm]/g, "").trim();
-        const parts = cleaned.split(/\s+/).filter(Boolean);
-        if (parts.length > 0) {
-          cmd = parts[0];
-          extraArgs.push(...parts.slice(1));
-        }
-      }
-    } catch {
-      // fallback to raw path
-    }
-  }
-
-  if (launchArgs) {
-    extraArgs.push(...launchArgs.split(/\s+/).filter(Boolean));
-  }
-
-  if (linkedAccount?.launchFlagTemplate) {
-    const interpolated = linkedAccount.launchFlagTemplate
-      .replace(/\{\{handle\}\}/g, linkedAccount.handle)
-      .replace(/\{\{profileId\}\}/g, linkedAccount.profileId || "");
-    extraArgs.push(...interpolated.split(/\s+/).filter(Boolean));
-  }
-
-  return { cmd, args: extraArgs };
-}
 
 export async function POST(
   req: Request,
@@ -146,8 +89,9 @@ export async function POST(
     return NextResponse.json({ job, launchUri: game.launchUri });
   }
 
-  // 2. Direct Local Executable launch (ONLY when sitting directly at the local host PC)
-  if (mode === "LOCAL" || (!game.launchUri && game.executablePath)) {
+  // 2. Direct Local Executable / Steam launch (ONLY when on local host PC)
+  const isSteamUri = Boolean(game.launchUri && /^steam:\/\//i.test(game.launchUri));
+  if (mode === "LOCAL" || isSteamUri || (!game.launchUri && game.executablePath)) {
     const ctx = await getClientContext();
     if (!ctx.isLocalhost) {
       return NextResponse.json(
@@ -159,37 +103,16 @@ export async function POST(
         { status: 403 }
       );
     }
-    if (!game.executablePath) {
-      return NextResponse.json(
-        { error: "No executable path configured for this game" },
-        { status: 400 }
-      );
-    }
 
     const now = new Date();
     try {
-      const { cmd, args } = await resolveCommand(
-        game.executablePath,
-        game.launchArgs,
-        game.linkedAccount
-      );
-
-      let child;
-      if (process.platform === "darwin" && cmd.endsWith(".app")) {
-        child = spawn("open", [cmd, ...(args.length ? ["--args", ...args] : [])], {
-          detached: true,
-          stdio: "ignore",
-        });
-      } else {
-        child = spawn(cmd, args, {
-          detached: true,
-          stdio: "ignore",
-        });
-      }
-      child.on("error", (err) => {
-        console.error("Local spawn error:", err);
+      const result = await launchLocalProgram({
+        gameId: game.id,
+        executablePath: game.executablePath,
+        launchUri: game.launchUri,
+        launchArgs: game.launchArgs,
+        linkedAccount: game.linkedAccount,
       });
-      child.unref();
 
       const [job] = await prisma.$transaction([
         prisma.launchJob.create({
@@ -201,7 +124,7 @@ export async function POST(
             syncSavesBefore: false,
             startedAt: now,
             endedAt: now,
-            message: `Launched ${cmd}${
+            message: `${result.summary}${
               game.linkedAccount ? ` (${game.linkedAccount.handle})` : ""
             }`,
           },
@@ -217,6 +140,9 @@ export async function POST(
           data: {
             launchCount: { increment: 1 },
             lastPlayedAt: now,
+            ...(result.launchedUri && !game.launchUri
+              ? { launchUri: result.launchedUri }
+              : {}),
           },
         }),
       ]);
@@ -224,10 +150,22 @@ export async function POST(
       return NextResponse.json({
         job,
         launchedLocally: true,
-        command: cmd,
+        command: result.summary,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to launch app";
+      await prisma.launchJob.create({
+        data: {
+          userId: user.id,
+          gameId: game.id,
+          mode: "LOCAL",
+          status: "FAILED",
+          syncSavesBefore: false,
+          startedAt: now,
+          endedAt: now,
+          message: msg.slice(0, 280),
+        },
+      });
       return NextResponse.json({ error: msg }, { status: 500 });
     }
   }

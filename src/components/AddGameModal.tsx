@@ -35,6 +35,7 @@ interface DetectedProgram {
   name: string;
   location: string;
   executablePath: string;
+  launchUri?: string | null;
   launchArgs: string | null;
   category: "GAME" | "LAUNCHER";
   platform: string;
@@ -407,6 +408,7 @@ export function AddGameModal({
             category: prog.category,
             platform: prog.platform,
             accentColor: meta.color,
+            launchUri: prog.launchUri || null,
             executablePath: prog.executablePath,
             launchArgs: prog.launchArgs,
             linkedAccountId: matchingAccount?.id || null,

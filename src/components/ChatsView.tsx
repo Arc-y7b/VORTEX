@@ -26,6 +26,7 @@ import type {
 
 interface ChatsViewProps {
   user: UserDTO;
+  initialPeerId?: string | null;
   onUnreadChange?: (count: number) => void;
 }
 
@@ -71,7 +72,11 @@ function MessageText({ content }: { content: string }) {
   );
 }
 
-export function ChatsView({ user, onUnreadChange }: ChatsViewProps) {
+export function ChatsView({
+  user,
+  initialPeerId,
+  onUnreadChange,
+}: ChatsViewProps) {
   const [friends, setFriends] = useState<FriendDTO[]>([]);
   const [requests, setRequests] = useState<FriendRequestDTO[]>([]);
   const [savedNotesLast, setSavedNotesLast] = useState<{
@@ -83,9 +88,13 @@ export function ChatsView({ user, onUnreadChange }: ChatsViewProps) {
   const [loadingList, setLoadingList] = useState(true);
 
   // Active thread: user.id means "Saved Notes (PC <-> Phone)", otherwise a friend's user.id
-  const [activePeerId, setActivePeerId] = useState<string>(user.id);
+  const [activePeerId, setActivePeerId] = useState<string>(
+    initialPeerId || user.id
+  );
   // On mobile (< md), toggle between thread list and active chat pane
-  const [mobileShowThread, setMobileShowThread] = useState(false);
+  const [mobileShowThread, setMobileShowThread] = useState(
+    Boolean(initialPeerId)
+  );
 
   const [messages, setMessages] = useState<ChatMessageDTO[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -137,6 +146,13 @@ export function ChatsView({ user, onUnreadChange }: ChatsViewProps) {
     },
     []
   );
+
+  useEffect(() => {
+    if (initialPeerId) {
+      setActivePeerId(initialPeerId);
+      setMobileShowThread(true);
+    }
+  }, [initialPeerId]);
 
   useEffect(() => {
     loadFriends();

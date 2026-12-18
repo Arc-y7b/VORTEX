@@ -23,6 +23,7 @@ import {
   Star,
   Trash2,
   UserCheck,
+  Users,
   Wifi,
   X,
 } from "lucide-react";
@@ -40,6 +41,7 @@ import { AddGameModal } from "./AddGameModal";
 import { ChatsView } from "./ChatsView";
 import { CloudSavesView } from "./CloudSavesView";
 import { DevicesView } from "./DevicesView";
+import { FriendsView } from "./FriendsView";
 import { GameDetailModal } from "./GameDetailModal";
 import { VortexLogo } from "./VortexLogo";
 
@@ -47,6 +49,7 @@ type NavSection =
   | "library"
   | "launchers"
   | "chats"
+  | "friends"
   | "saves"
   | "accounts"
   | "devices";
@@ -86,6 +89,8 @@ export function VortexDashboard({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [unreadChats, setUnreadChats] = useState<number>(0);
+  const [pendingFriendRequests, setPendingFriendRequests] = useState<number>(0);
+  const [chatTargetPeerId, setChatTargetPeerId] = useState<string | null>(null);
   const [toast, setToast] = useState<{
     title: string;
     subtitle: string;
@@ -138,6 +143,12 @@ export function VortexDashboard({
       if (fRes.ok) {
         const d = await fRes.json();
         setUnreadChats(typeof d.totalUnread === "number" ? d.totalUnread : 0);
+        const inc = Array.isArray(d.requests)
+          ? d.requests.filter(
+              (r: { direction?: string }) => r.direction === "INCOMING"
+            ).length
+          : 0;
+        setPendingFriendRequests(inc);
       }
     } finally {
       setLoading(false);
@@ -168,6 +179,12 @@ export function VortexDashboard({
         if (fRes.ok) {
           const d = await fRes.json();
           setUnreadChats(typeof d.totalUnread === "number" ? d.totalUnread : 0);
+          const inc = Array.isArray(d.requests)
+            ? d.requests.filter(
+                (r: { direction?: string }) => r.direction === "INCOMING"
+              ).length
+            : 0;
+          setPendingFriendRequests(inc);
         }
       } catch {
         // ignore transient errors
@@ -440,6 +457,12 @@ export function VortexDashboard({
       label: "Chats",
       icon: MessageSquare,
       badge: unreadChats > 0 ? `${unreadChats} new` : "DM",
+    },
+    {
+      id: "friends",
+      label: "Add Friends",
+      icon: Users,
+      badge: pendingFriendRequests > 0 ? `${pendingFriendRequests} req` : "Find",
     },
     { id: "saves", label: "Cloud Saves", icon: Cloud, badge: saves.length },
     {
@@ -1241,7 +1264,22 @@ export function VortexDashboard({
           )}
 
           {section === "chats" && (
-            <ChatsView user={user} onUnreadChange={setUnreadChats} />
+            <ChatsView
+              user={user}
+              initialPeerId={chatTargetPeerId}
+              onUnreadChange={setUnreadChats}
+            />
+          )}
+
+          {section === "friends" && (
+            <FriendsView
+              user={user}
+              onUnreadChange={setUnreadChats}
+              onOpenChat={(peerId) => {
+                setChatTargetPeerId(peerId);
+                setSection("chats");
+              }}
+            />
           )}
 
           {section === "saves" && (
@@ -1269,8 +1307,13 @@ export function VortexDashboard({
           [
             { id: "library", label: "Library", icon: Gamepad2 },
             { id: "chats", label: "Chats", icon: MessageSquare, badge: unreadChats },
+            {
+              id: "friends",
+              label: "Friends",
+              icon: Users,
+              badge: pendingFriendRequests,
+            },
             { id: "saves", label: "Saves", icon: Cloud },
-            { id: "accounts", label: "Accounts", icon: UserCheck },
             { id: "devices", label: "Devices", icon: Laptop },
           ] as Array<{
             id: NavSection;

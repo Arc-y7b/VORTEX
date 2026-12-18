@@ -56,6 +56,7 @@ function parseExecLine(rawExec: string): {
   location: string;
   executablePath: string;
   launchArgs: string | null;
+  launchUri: string | null;
 } {
   // Strip freedesktop field codes (%u, %U, %f, %F, %i, %c, %k, etc.)
   const cleaned = rawExec
@@ -93,14 +94,17 @@ function parseExecLine(rawExec: string): {
   const args = tokens.slice(idx + 1);
   const launchArgs = args.length > 0 ? args.join(" ") : null;
 
+  // Extract universal cross-device launch URI if present (e.g. steam://rungameid/945360)
+  const uriToken = args.find((a) => /^[a-z][a-z0-9+.-]*:\/\//i.test(a)) || null;
+
   // Compact location display similar to Steam
-  let location = executablePath;
-  if (executablePath.includes("flatpak") && args.includes("run")) {
+  let location = uriToken || executablePath;
+  if (!uriToken && executablePath.includes("flatpak") && args.includes("run")) {
     const appId = args.find((a) => a.includes(".") && !a.startsWith("-"));
     if (appId) location = appId;
   }
 
-  return { location, executablePath, launchArgs };
+  return { location, executablePath, launchArgs, launchUri: uriToken };
 }
 
 async function scanLinuxDesktopApps(): Promise<DetectedProgram[]> {
@@ -171,6 +175,7 @@ async function scanLinuxDesktopApps(): Promise<DetectedProgram[]> {
             name,
             location: parsed.location,
             executablePath: parsed.executablePath,
+            launchUri: parsed.launchUri,
             launchArgs: parsed.launchArgs,
             category: isLauncher ? "LAUNCHER" : "GAME",
             platform: inferPlatform(name, parsed.executablePath),

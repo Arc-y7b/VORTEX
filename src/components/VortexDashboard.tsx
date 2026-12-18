@@ -231,18 +231,26 @@ export function VortexDashboard({
 
   async function handleLaunch(game: GameDTO, syncSavesBefore = true) {
     const isCompanion = targetDeviceId !== "DIRECT";
+    const resolvedUri =
+      game.launchUri ||
+      game.launchArgs?.match(/[a-z][a-z0-9+.-]*:\/\/\S+/i)?.[0] ||
+      null;
     const isWebUrl =
       game.category === "WEB_CLOUD" ||
-      (game.launchUri && /^https?:\/\//i.test(game.launchUri));
+      (resolvedUri && /^https?:\/\//i.test(resolvedUri));
     const hasLocalExe = Boolean(game.executablePath);
 
+    // On another computer (non-localhost), prefer universal protocol URI (e.g. steam://rungameid/945360)
+    // so the game launches on THAT computer rather than trying to run the host PC's local file path!
     const mode = isCompanion
       ? "COMPANION"
       : isWebUrl
         ? "WEB"
-        : hasLocalExe
+        : isLocalhost && hasLocalExe
           ? "LOCAL"
-          : "PROTOCOL";
+          : resolvedUri
+            ? "PROTOCOL"
+            : "LOCAL";
 
     try {
       const res = await fetch(`/api/games/${game.id}/launch`, {

@@ -89,16 +89,25 @@ export async function POST(
     return NextResponse.json({ job, launchUri: game.launchUri });
   }
 
-  // 2. Direct Local Executable / Steam launch (ONLY when on local host PC)
-  const isSteamUri = Boolean(game.launchUri && /^steam:\/\//i.test(game.launchUri));
-  if (mode === "LOCAL" || isSteamUri || (!game.launchUri && game.executablePath)) {
-    const ctx = await getClientContext();
+  // Extract any universal protocol URI (from launchUri or launchArgs like "steam://rungameid/...")
+  const argUri =
+    game.launchArgs?.match(/[a-z][a-z0-9+.-]*:\/\/\S+/i)?.[0] || null;
+  const resolvedUri = game.launchUri || argUri;
+
+  // 2. Direct Local Executable / Steam launch (ONLY when sitting at local host PC)
+  const ctx = await getClientContext();
+  const isSteamUri = Boolean(resolvedUri && /^steam:\/\//i.test(resolvedUri));
+  if (
+    mode === "LOCAL" ||
+    (ctx.isLocalhost && isSteamUri) ||
+    (!resolvedUri && game.executablePath)
+  ) {
     if (!ctx.isLocalhost) {
       return NextResponse.json(
         {
           error: ctx.isMobile
             ? "Select a paired PC in the top bar to remotely launch this game from mobile."
-            : "Select this computer's paired VORTEX Companion in the top bar to launch games on this machine.",
+            : "Select this computer's paired VORTEX Companion in the top bar to launch local executables on this machine.",
         },
         { status: 403 }
       );
@@ -109,10 +118,12 @@ export async function POST(
       const result = await launchLocalProgram({
         gameId: game.id,
         executablePath: game.executablePath,
-        launchUri: game.launchUri,
+        launchUri: resolvedUri,
         launchArgs: game.launchArgs,
         linkedAccount: game.linkedAccount,
       });
+
+      const persistedUri = result.launchedUri || resolvedUri;
 
       const [job] = await prisma.$transaction([
         prisma.launchJob.create({
@@ -140,8 +151,8 @@ export async function POST(
           data: {
             launchCount: { increment: 1 },
             lastPlayedAt: now,
-            ...(result.launchedUri && !game.launchUri
-              ? { launchUri: result.launchedUri }
+            ...(persistedUri && !game.launchUri
+              ? { launchUri: persistedUri }
               : {}),
           },
         }),
@@ -170,7 +181,7 @@ export async function POST(
     }
   }
 
-  // 3. Direct Protocol or Web URL launch
+  // 3. Direct Protocol or Web URL launch (works across ANY Windows, macOS, or Linux device!)
   const now = new Date();
   const [job] = await prisma.$transaction([
     prisma.launchJob.create({
@@ -184,8 +195,8 @@ export async function POST(
         endedAt: now,
         message:
           mode === "WEB"
-            ? `Opened web/cloud session (${game.launchUri || "URL"})`
-            : `Dispatched protocol launch (${game.launchUri || game.title})`,
+            ? `Opened web/cloud session (${resolvedUri || "URL"})`
+            : `Dispatched cross-device launch (${resolvedUri || game.title})`,
       },
       include: {
         game: {
@@ -199,13 +210,14 @@ export async function POST(
       data: {
         launchCount: { increment: 1 },
         lastPlayedAt: now,
+        ...(resolvedUri && !game.launchUri ? { launchUri: resolvedUri } : {}),
       },
     }),
   ]);
 
   return NextResponse.json({
     job,
-    launchUri: game.launchUri,
+    launchUri: resolvedUri,
     linkedAccount: game.linkedAccount,
   });
 }

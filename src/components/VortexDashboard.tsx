@@ -17,7 +17,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Settings2,
   Shield,
   Smartphone,
   Star,
@@ -42,7 +41,6 @@ import { ChatsView } from "./ChatsView";
 import { CloudSavesView } from "./CloudSavesView";
 import { DevicesView } from "./DevicesView";
 import { FriendsView } from "./FriendsView";
-import { GameDetailModal } from "./GameDetailModal";
 import { VortexLogo } from "./VortexLogo";
 
 type NavSection =
@@ -84,7 +82,6 @@ export function VortexDashboard({
   const [targetDeviceId, setTargetDeviceId] = useState<string>("DIRECT");
 
   const [showAddModal, setShowAddModal] = useState(false);
-  const [selectedGame, setSelectedGame] = useState<GameDTO | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -253,7 +250,6 @@ export function VortexDashboard({
         return;
       }
       setGames((prev) => prev.filter((g) => g.id !== game.id));
-      if (selectedGame?.id === game.id) setSelectedGame(null);
       setConfirmDeleteId(null);
       showToast(
         `Deleted ${game.title}`,
@@ -300,17 +296,6 @@ export function VortexDashboard({
             : g
         )
       );
-      if (selectedGame?.id === game.id) {
-        setSelectedGame((prev) =>
-          prev
-            ? {
-                ...prev,
-                updateStatus: data.updateStatus,
-                lastUpdateCheckAt: data.lastUpdateCheckAt,
-              }
-            : null
-        );
-      }
       showToast(
         isMobile ? `Update Queued: ${game.title}` : `Updating ${game.title}`,
         data.message || "Update request sent.",
@@ -842,13 +827,6 @@ export function VortexDashboard({
                           )}
                         </>
                       )}
-                      <button
-                        onClick={() => setSelectedGame(featuredGame)}
-                        className="px-4 py-3.5 rounded-2xl font-semibold text-sm bg-white/10 hover:bg-white/15 text-white border border-white/10 flex items-center gap-2 transition cursor-pointer"
-                      >
-                        <Settings2 className="w-4 h-4" />
-                        Configure
-                      </button>
                       {confirmDeleteId === featuredGame.id ? (
                         <div className="flex items-center gap-1.5">
                           <button
@@ -1137,7 +1115,7 @@ export function VortexDashboard({
                                 </span>
                               ) : (
                                 <button
-                                  onClick={() => setSelectedGame(game)}
+                                  onClick={() => setSection("accounts")}
                                   className="text-[11px] px-2.5 py-0.5 rounded-full bg-white/5 text-slate-400 hover:text-cyan-300 border border-white/10 transition cursor-pointer"
                                 >
                                   + Link account
@@ -1237,13 +1215,6 @@ export function VortexDashboard({
                                     </button>
                                   </>
                                 )}
-                                <button
-                                  onClick={() => setSelectedGame(game)}
-                                  className="px-3 py-2.5 rounded-xl text-xs font-semibold bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 transition cursor-pointer"
-                                  title="Configure launch & cloud saves"
-                                >
-                                  <Settings2 className="w-4 h-4" />
-                                </button>
                                 <button
                                   onClick={() => setConfirmDeleteId(game.id)}
                                   className="px-3 py-2.5 rounded-xl text-xs font-semibold bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-white/10 transition cursor-pointer"
@@ -1365,30 +1336,6 @@ export function VortexDashboard({
             );
           }}
           onDevicesChanged={fetchAll}
-        />
-      )}
-
-      {selectedGame && (
-        <GameDetailModal
-          game={selectedGame}
-          accounts={accounts}
-          devices={devices}
-          selectedDeviceId={targetDeviceId === "DIRECT" ? null : targetDeviceId}
-          isMobile={isMobile}
-          onClose={() => setSelectedGame(null)}
-          onUpdated={(updated) => {
-            setGames((prev) =>
-              prev.map((g) => (g.id === updated.id ? updated : g))
-            );
-            setSelectedGame(updated);
-          }}
-          onDeleted={(id) => {
-            setGames((prev) => prev.filter((g) => g.id !== id));
-            showToast("Removed from library", "Game deleted from VORTEX.", "info");
-          }}
-          onLaunch={(g, sync) => handleLaunch(g, sync)}
-          onUpdate={(g) => handleUpdateGame(g)}
-          onRefreshSaves={fetchAll}
         />
       )}
 

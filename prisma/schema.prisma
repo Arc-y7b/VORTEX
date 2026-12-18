@@ -1,0 +1,153 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String          @id @default(cuid())
+  username       String          @unique
+  email          String          @unique
+  passwordHash   String
+  displayName    String
+  avatarColor    String          @default("#06b6d4")
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  games          Game[]
+  linkedAccounts LinkedAccount[]
+  devices        Device[]
+  cloudSaves     CloudSave[]
+  launchJobs     LaunchJob[]
+}
+
+model LinkedAccount {
+  id                 String   @id @default(cuid())
+  userId             String
+  platform           String
+  accountLabel       String
+  handle             String
+  profileId          String?
+  launchFlagTemplate String?
+  sessionStatus      String   @default("ACTIVE")
+  notes              String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  games              Game[]
+
+  @@index([userId])
+}
+
+model Game {
+  id              String             @id @default(cuid())
+  userId          String
+  slug            String?
+  title           String
+  category        String             @default("GAME")
+  platform        String             @default("CUSTOM")
+  description     String?
+  coverUrl        String?
+  bannerUrl       String?
+  accentColor     String             @default("#06b6d4")
+  launchUri       String?
+  executablePath  String?
+  launchArgs      String?
+  savePath        String?
+  autoSyncSaves   Boolean            @default(true)
+  isFavorite      Boolean            @default(false)
+  playtimeMinutes Int                @default(0)
+  launchCount     Int                @default(0)
+  lastPlayedAt    DateTime?
+  linkedAccountId String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  linkedAccount   LinkedAccount?     @relation(fields: [linkedAccountId], references: [id], onDelete: SetNull)
+  cloudSaves      CloudSave[]
+  launchJobs      LaunchJob[]
+  deviceConfigs   DeviceGameConfig[]
+
+  @@index([userId])
+}
+
+model Device {
+  id               String             @id @default(cuid())
+  userId           String
+  name             String
+  platform         String             @default("UNKNOWN")
+  hostname         String?
+  pairingToken     String             @unique
+  status           String             @default("OFFLINE")
+  detectedAppsJson String?
+  lastSeenAt       DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  user             User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  launchJobs       LaunchJob[]
+  deviceConfigs    DeviceGameConfig[]
+  cloudSaves       CloudSave[]
+
+  @@index([userId])
+}
+
+model DeviceGameConfig {
+  id             String  @id @default(cuid())
+  deviceId       String
+  gameId         String
+  executablePath String?
+  savePath       String?
+  isInstalled    Boolean @default(true)
+
+  device         Device  @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  game           Game    @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, gameId])
+}
+
+model CloudSave {
+  id          String   @id @default(cuid())
+  userId      String
+  gameId      String
+  deviceId    String?
+  label       String
+  fileName    String
+  storagePath String
+  sizeBytes   Int
+  checksum    String
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game        Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  device      Device?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, gameId])
+}
+
+model LaunchJob {
+  id              String    @id @default(cuid())
+  userId          String
+  gameId          String
+  deviceId        String?
+  mode            String    @default("COMPANION")
+  status          String    @default("QUEUED")
+  syncSavesBefore Boolean   @default(true)
+  message         String?
+  startedAt       DateTime?
+  endedAt         DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game            Game      @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  device          Device?   @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([deviceId, status])
+  @@index([userId, createdAt])
+}

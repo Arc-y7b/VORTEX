@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Next.js
+.next/
+out/
+build/
+
+# Environment & Secrets
+.env
+.env*.local
+
+# Local Database & Uploaded Cloud Saves
+prisma/dev.db
+prisma/dev.db-journal
+storage/
+
+# Misc
+.DS_Store
+*.log
+npm-debug.log*
+.vortex-agent.json

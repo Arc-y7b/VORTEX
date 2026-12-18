@@ -1,13 +1,71 @@
+import { spawn } from "child_process";
+import fs from "fs/promises";
+import os from "os";
+import path from "path";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 const launchSchema = z.object({
-  mode: z.enum(["COMPANION", "PROTOCOL", "WEB"]).default("PROTOCOL"),
+  mode: z.enum(["COMPANION", "PROTOCOL", "WEB", "LOCAL"]).default("PROTOCOL"),
   deviceId: z.string().optional().nullable(),
   syncSavesBefore: z.boolean().optional().default(true),
 });
+
+function expandLocalPath(raw: string): string {
+  let result = raw.trim();
+  if (result.startsWith("~/") || result === "~") {
+    result = path.join(os.homedir(), result.slice(1));
+  }
+  result = result.replace(/%([^%]+)%/g, (_m, envKey: string) => {
+    return process.env[envKey] || `%${envKey}%`;
+  });
+  return result;
+}
+
+async function resolveCommand(
+  executablePath: string,
+  launchArgs: string | null,
+  linkedAccount: {
+    handle: string;
+    profileId: string | null;
+    launchFlagTemplate: string | null;
+  } | null
+): Promise<{ cmd: string; args: string[] }> {
+  let cmd = expandLocalPath(executablePath);
+  const extraArgs: string[] = [];
+
+  if (cmd.endsWith(".desktop")) {
+    try {
+      const content = await fs.readFile(cmd, "utf-8");
+      const m = content.match(/^Exec=(.*)$/m);
+      if (m) {
+        const cleaned = m[1].replace(/%[fFuUdDnNickvm]/g, "").trim();
+        const parts = cleaned.split(/\s+/).filter(Boolean);
+        if (parts.length > 0) {
+          cmd = parts[0];
+          extraArgs.push(...parts.slice(1));
+        }
+      }
+    } catch {
+      // fallback to raw path
+    }
+  }
+
+  if (launchArgs) {
+    extraArgs.push(...launchArgs.split(/\s+/).filter(Boolean));
+  }
+
+  if (linkedAccount?.launchFlagTemplate) {
+    const interpolated = linkedAccount.launchFlagTemplate
+      .replace(/\{\{handle\}\}/g, linkedAccount.handle)
+      .replace(/\{\{profileId\}\}/g, linkedAccount.profileId || "");
+    extraArgs.push(...interpolated.split(/\s+/).filter(Boolean));
+  }
+
+  return { cmd, args: extraArgs };
+}
 
 export async function POST(
   req: Request,
@@ -31,11 +89,15 @@ export async function POST(
   const body = await req.json().catch(() => ({}));
   const parsed = launchSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid launch options" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid launch options" },
+      { status: 400 }
+    );
   }
 
   const { mode, deviceId, syncSavesBefore } = parsed.data;
 
+  // 1. Companion remote/paired device launch
   if (mode === "COMPANION") {
     if (!deviceId) {
       return NextResponse.json(
@@ -65,7 +127,9 @@ export async function POST(
           }`,
         },
         include: {
-          game: { select: { id: true, title: true, platform: true, accentColor: true } },
+          game: {
+            select: { id: true, title: true, platform: true, accentColor: true },
+          },
           device: { select: { id: true, name: true, platform: true } },
         },
       }),
@@ -81,7 +145,82 @@ export async function POST(
     return NextResponse.json({ job, launchUri: game.launchUri });
   }
 
-  // Direct Protocol or Web launch
+  // 2. Direct Local Executable launch (when added from installed apps or Browse...)
+  if (mode === "LOCAL" || (!game.launchUri && game.executablePath)) {
+    if (!game.executablePath) {
+      return NextResponse.json(
+        { error: "No executable path configured for this game" },
+        { status: 400 }
+      );
+    }
+
+    const now = new Date();
+    try {
+      const { cmd, args } = await resolveCommand(
+        game.executablePath,
+        game.launchArgs,
+        game.linkedAccount
+      );
+
+      let child;
+      if (process.platform === "darwin" && cmd.endsWith(".app")) {
+        child = spawn("open", [cmd, ...(args.length ? ["--args", ...args] : [])], {
+          detached: true,
+          stdio: "ignore",
+        });
+      } else {
+        child = spawn(cmd, args, {
+          detached: true,
+          stdio: "ignore",
+        });
+      }
+      child.on("error", (err) => {
+        console.error("Local spawn error:", err);
+      });
+      child.unref();
+
+      const [job] = await prisma.$transaction([
+        prisma.launchJob.create({
+          data: {
+            userId: user.id,
+            gameId: game.id,
+            mode: "LOCAL",
+            status: "COMPLETED",
+            syncSavesBefore: false,
+            startedAt: now,
+            endedAt: now,
+            message: `Launched ${cmd}${
+              game.linkedAccount ? ` (${game.linkedAccount.handle})` : ""
+            }`,
+          },
+          include: {
+            game: {
+              select: { id: true, title: true, platform: true, accentColor: true },
+            },
+            device: { select: { id: true, name: true, platform: true } },
+          },
+        }),
+        prisma.game.update({
+          where: { id: game.id },
+          data: {
+            launchCount: { increment: 1 },
+            lastPlayedAt: now,
+          },
+        }),
+      ]);
+
+      return NextResponse.json({
+        job,
+        launchedLocally: true,
+        command: cmd,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to launch app";
+      return NextResponse.json({ error: msg }, { status: 500 });
+    }
+  }
+
+  // 3. Direct Protocol or Web URL launch
   const now = new Date();
   const [job] = await prisma.$transaction([
     prisma.launchJob.create({
@@ -95,11 +234,13 @@ export async function POST(
         endedAt: now,
         message:
           mode === "WEB"
-            ? `Opened cloud/web session (${game.launchUri || "URL"})`
+            ? `Opened web/cloud session (${game.launchUri || "URL"})`
             : `Dispatched protocol launch (${game.launchUri || game.title})`,
       },
       include: {
-        game: { select: { id: true, title: true, platform: true, accentColor: true } },
+        game: {
+          select: { id: true, title: true, platform: true, accentColor: true },
+        },
         device: { select: { id: true, name: true, platform: true } },
       },
     }),

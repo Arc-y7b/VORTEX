@@ -148,11 +148,6 @@ export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
     [devices]
   );
 
-  const existingSlugs = useMemo(
-    () => new Set(games.map((g) => g.slug).filter(Boolean) as string[]),
-    [games]
-  );
-
   const filteredGames = useMemo(() => {
     return games.filter((g) => {
       if (section === "launchers" && g.category !== "LAUNCHER") return false;
@@ -204,8 +199,15 @@ export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
     const isWebUrl =
       game.category === "WEB_CLOUD" ||
       (game.launchUri && /^https?:\/\//i.test(game.launchUri));
+    const hasLocalExe = Boolean(game.executablePath);
 
-    const mode = isCompanion ? "COMPANION" : isWebUrl ? "WEB" : "PROTOCOL";
+    const mode = isCompanion
+      ? "COMPANION"
+      : isWebUrl
+        ? "WEB"
+        : hasLocalExe
+          ? "LOCAL"
+          : "PROTOCOL";
 
     try {
       const res = await fetch(`/api/games/${game.id}/launch`, {
@@ -245,6 +247,14 @@ export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
           `Dispatched ${game.title}`,
           `Queued on ${targetDev?.name || "paired device"}${
             game.linkedAccount ? ` (${game.linkedAccount.handle})` : ""
+          }`,
+          "success"
+        );
+      } else if (data.launchedLocally) {
+        showToast(
+          `Launching ${game.title}`,
+          `Started ${data.command}${
+            game.linkedAccount ? ` • Profile: ${game.linkedAccount.handle}` : ""
           }`,
           "success"
         );
@@ -527,7 +537,7 @@ export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
               className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-cyan-500 via-sky-500 to-violet-600 hover:brightness-110 text-white shadow-lg shadow-cyan-500/20 flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              Add Game / Launcher
+              Add New Game
             </button>
           </div>
         </header>
@@ -689,7 +699,7 @@ export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
                         className="px-5 py-3 rounded-2xl text-sm font-bold bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-500 hover:brightness-110 text-slate-950 shadow-lg shadow-cyan-500/25 inline-flex items-center gap-2 transition cursor-pointer"
                       >
                         <Plus className="w-4 h-4" />
-                        Add Game or Launcher
+                        Add New Game
                       </button>
                       <button
                         onClick={() => setSection("devices")}
@@ -762,7 +772,7 @@ export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
                     className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-cyan-500 hover:bg-cyan-400 text-slate-950 inline-flex items-center gap-2 cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
-                    Add Game or Launcher
+                    Add New Game
                   </button>
                 </div>
               ) : (
@@ -916,13 +926,15 @@ export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
       {/* Modals */}
       {showAddModal && (
         <AddGameModal
-          existingSlugs={existingSlugs}
+          existingGames={games}
           accounts={accounts}
           onClose={() => setShowAddModal(false)}
-          onAdded={(newGame) => {
-            setGames((prev) => [newGame, ...prev]);
+          onAddedMany={(newGames) => {
+            setGames((prev) => [...newGames, ...prev]);
             showToast(
-              `Added ${newGame.title}`,
+              newGames.length === 1
+                ? `Added ${newGames[0].title}`
+                : `Added ${newGames.length} programs`,
               "Synced to your VORTEX library across all devices.",
               "success"
             );

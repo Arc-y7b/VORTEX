@@ -45,9 +45,8 @@
 
 ## Running the VORTEX Desktop Companion
 
-1. Open **VORTEX → Devices & Companion** and click **Generate Pairing Token**.
-2. On the computer you want to pair, run the command shown in the UI:
-   ```bash
-   npm run companion -- --server http://localhost:3000 --token vx_dev_your_token_here
-   ```
-3. Your device will appear **ONLINE** in VORTEX with its auto-detected launchers & games. Select it in the top bar's **"Launch on"** selector and press **Play** on any game!
+1. Open **VORTEX → Devices & Companion** and click **Generate Pairing Command**.
+2. Follow the on-screen **Windows (PowerShell)**, **macOS (Terminal)**, or **Linux (Terminal)** instructions — either copy-paste the single self-contained Terminal command (downloads `/vortex-companion.cjs` automatically, no repo clone needed) or click **Download Launcher** (`.bat` / `.command` / `.sh`).
+3. Keep the Terminal window open while playing. Your device will appear **ONLINE** in VORTEX with its auto-detected launchers & games. Select it in the top bar's **"Launch on"** selector and press **Play** on any game!
+
+*(For local development inside this repo, you can also run `npm run companion -- --server http://localhost:3000 --token vx_dev_your_token_here`.)*

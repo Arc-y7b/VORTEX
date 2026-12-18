@@ -8,6 +8,8 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Download,
+  ExternalLink,
   Eye,
   EyeOff,
   FileCode2,
@@ -28,6 +30,13 @@ import {
   X,
 } from "lucide-react";
 import { PLATFORM_META, type GameCategory, type GamePlatform } from "@/lib/catalog";
+import {
+  buildCompanionCommand,
+  detectBrowserPlatform,
+  downloadCompanionLauncher,
+  getPlatformGuide,
+  type CompanionPlatform,
+} from "@/lib/companion-setup";
 import type { DeviceDTO, GameDTO, LinkedAccountDTO } from "@/lib/types";
 
 interface DetectedProgram {
@@ -108,12 +117,21 @@ export function AddGameModal({
 
   // Quick inline pair-new-computer state (for when user opens VORTEX on a new PC)
   const [newPcName, setNewPcName] = useState("");
-  const [newPcPlatform, setNewPcPlatform] = useState<"WINDOWS" | "MACOS" | "LINUX">(
+  const [newPcPlatform, setNewPcPlatform] = useState<CompanionPlatform>(
     "WINDOWS"
   );
   const [pairingLoading, setPairingLoading] = useState(false);
-  const [pairedCommand, setPairedCommand] = useState<string | null>(null);
+  const [pairedDeviceInfo, setPairedDeviceInfo] = useState<{
+    name: string;
+    token: string;
+    platform: CompanionPlatform;
+    origin: string;
+  } | null>(null);
   const [copiedCmd, setCopiedCmd] = useState(false);
+
+  useEffect(() => {
+    setNewPcPlatform(detectBrowserPlatform());
+  }, []);
 
   // Installed apps list state
   const [programs, setPrograms] = useState<DetectedProgram[]>([]);
@@ -338,10 +356,13 @@ export function AddGameModal({
       const origin =
         typeof window !== "undefined"
           ? window.location.origin
-          : "http://localhost:3000";
-      setPairedCommand(
-        `npm run companion -- --server ${origin} --token ${data.device.pairingToken}`
-      );
+          : process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+      setPairedDeviceInfo({
+        name: data.device.name,
+        token: data.device.pairingToken,
+        platform: newPcPlatform,
+        origin,
+      });
       setNewPcName("");
       onDevicesChanged();
       setSourceDeviceId(data.device.id);
@@ -564,43 +585,89 @@ export function AddGameModal({
           </div>
         )}
 
-        {pairedCommand && (
-          <div className="mx-6 mt-3 rounded-xl bg-cyan-500/10 border border-cyan-400/35 p-3 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-cyan-200 flex items-center gap-1.5">
-                <Terminal className="w-3.5 h-3.5" /> Run on this new computer to
-                scan its apps:
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(pairedCommand);
-                  setCopiedCmd(true);
-                  setTimeout(() => setCopiedCmd(false), 2000);
-                }}
-                className="px-2.5 py-1 rounded-lg bg-cyan-500 text-slate-950 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-              >
-                {copiedCmd ? (
-                  <>
-                    <Check className="w-3 h-3" /> Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3 h-3" /> Copy
-                  </>
-                )}
-              </button>
+        {pairedDeviceInfo && (() => {
+          const guide = getPlatformGuide(pairedDeviceInfo.platform);
+          const cmd = buildCompanionCommand(
+            pairedDeviceInfo.origin,
+            pairedDeviceInfo.token,
+            pairedDeviceInfo.platform
+          );
+          return (
+            <div className="mx-6 mt-3 rounded-xl bg-cyan-500/10 border border-cyan-400/35 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-cyan-100 flex items-center gap-1.5">
+                  <Terminal className="w-3.5 h-3.5 text-cyan-300" />
+                  Run this in {guide.terminalName} on &ldquo;{pairedDeviceInfo.name}&rdquo;
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(cmd);
+                      setCopiedCmd(true);
+                      setTimeout(() => setCopiedCmd(false), 2000);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedCmd ? (
+                      <>
+                        <Check className="w-3 h-3" /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" /> Copy Command
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadCompanionLauncher({
+                        serverOrigin: pairedDeviceInfo.origin,
+                        token: pairedDeviceInfo.token,
+                        deviceName: pairedDeviceInfo.name,
+                        platform: pairedDeviceInfo.platform,
+                      })
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Download className="w-3 h-3 text-cyan-300" />
+                    Launcher ({guide.launcherExt})
+                  </button>
+                </div>
+              </div>
+              <div className="text-[11px] text-slate-200 space-y-0.5">
+                <p>
+                  <strong>1.</strong> Need Node.js?{" "}
+                  <a
+                    href="https://nodejs.org/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-cyan-300 underline inline-flex items-center gap-0.5"
+                  >
+                    Install free LTS here
+                    <ExternalLink className="w-2.5 h-2.5" />
+                  </a>{" "}
+                  (skip if already installed).
+                </p>
+                <p>
+                  <strong>2.</strong> Open <strong>{guide.terminalName}</strong>:{" "}
+                  {guide.shortcutHint}.
+                </p>
+                <p>
+                  <strong>3.</strong> Paste the command below ({guide.pasteHint}):
+                </p>
+              </div>
+              <pre className="text-[11px] text-cyan-200 bg-slate-950/90 border border-white/10 rounded-lg p-2.5 overflow-x-auto select-all">
+                {cmd}
+              </pre>
+              <p className="text-[10px] text-slate-300">
+                Keep {guide.terminalName} open, then click the refresh button below
+                to see this computer&apos;s installed games &amp; folders!
+              </p>
             </div>
-            <pre className="text-[11px] text-cyan-200 bg-slate-950/80 rounded-lg p-2 overflow-x-auto">
-              {pairedCommand}
-            </pre>
-            <p className="text-[10px] text-slate-300">
-              Once running, click the refresh button below and this
-              computer&apos;s installed games &amp; folders will appear right
-              here!
-            </p>
-          </div>
-        )}
+          );
+        })()}
 
         {error && (
           <div className="mx-6 mt-3 rounded-xl bg-rose-500/10 border border-rose-500/30 px-4 py-2 text-xs text-rose-300">

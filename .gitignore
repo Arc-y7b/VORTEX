@@ -22,3 +22,4 @@ storage/
 *.log
 npm-debug.log*
 .vortex-agent.json
+public/vortex-companion.cjs

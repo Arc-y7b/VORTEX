@@ -5,6 +5,10 @@ export const metadata: Metadata = {
   title: "VORTEX — Universal Cloud Game Hub & Launcher",
   description:
     "Save your games, launchers, profiles, and cloud saves in one place and launch them seamlessly across every device.",
+  icons: {
+    icon: "/vortex-icon.png",
+    apple: "/vortex-icon.png",
+  },
 };
 
 export default function RootLayout({

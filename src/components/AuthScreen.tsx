@@ -7,7 +7,6 @@ import {
   Laptop,
   Loader2,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import { VortexLogo } from "./VortexLogo";
 import type { UserDTO } from "@/lib/types";
@@ -23,7 +22,6 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
-  const [seedStarterLibrary, setSeedStarterLibrary] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,7 +41,6 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               email,
               displayName: displayName || username,
               password,
-              seedStarterLibrary,
             };
 
       const res = await fetch(endpoint, {
@@ -247,26 +244,6 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                   className="w-full rounded-xl bg-slate-950/80 border border-white/10 px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
                 />
               </div>
-
-              {mode === "register" && (
-                <label className="flex items-start gap-2.5 rounded-xl bg-cyan-500/5 border border-cyan-500/20 p-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={seedStarterLibrary}
-                    onChange={(e) => setSeedStarterLibrary(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-600 accent-cyan-400"
-                  />
-                  <span className="text-xs text-slate-300 leading-relaxed">
-                    <span className="font-semibold text-cyan-300 inline-flex items-center gap-1">
-                      <Sparkles className="w-3.5 h-3.5" /> Pre-load starter pack
-                    </span>
-                    <br />
-                    Automatically add <strong>Roblox</strong>,{" "}
-                    <strong>Minecraft</strong>, and{" "}
-                    <strong>Epic Games Launcher</strong> to your library.
-                  </span>
-                </label>
-              )}
 
               {error && (
                 <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-4 py-2.5 text-xs text-rose-300">

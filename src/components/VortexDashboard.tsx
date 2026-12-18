@@ -609,45 +609,47 @@ export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
               )}
 
               {/* Section Header & Filter Pills */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-xl font-bold text-white">
-                    {section === "launchers"
-                      ? "Game Launchers"
-                      : "Your Synced Library"}
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    {filteredGames.length} item(s) synced across your VORTEX
-                    account
-                  </p>
-                </div>
-
-                {section === "library" && (
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    {(
-                      [
-                        { id: "ALL", label: "All" },
-                        { id: "GAME", label: "Games" },
-                        { id: "LAUNCHER", label: "Launchers" },
-                        { id: "WEB_CLOUD", label: "Web / Cloud" },
-                        { id: "FAVORITES", label: "Favorites" },
-                      ] as const
-                    ).map((f) => (
-                      <button
-                        key={f.id}
-                        onClick={() => setFilter(f.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                          filter === f.id
-                            ? "bg-cyan-500/20 text-cyan-200 border border-cyan-500/40"
-                            : "bg-white/5 text-slate-400 hover:text-white border border-transparent"
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
+              {games.length > 0 && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-bold text-white">
+                      {section === "launchers"
+                        ? "Game Launchers"
+                        : "Your Synced Library"}
+                    </h2>
+                    <p className="text-xs text-slate-400">
+                      {filteredGames.length} item(s) synced across your VORTEX
+                      account
+                    </p>
                   </div>
-                )}
-              </div>
+
+                  {section === "library" && (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {(
+                        [
+                          { id: "ALL", label: "All" },
+                          { id: "GAME", label: "Games" },
+                          { id: "LAUNCHER", label: "Launchers" },
+                          { id: "WEB_CLOUD", label: "Web / Cloud" },
+                          { id: "FAVORITES", label: "Favorites" },
+                        ] as const
+                      ).map((f) => (
+                        <button
+                          key={f.id}
+                          onClick={() => setFilter(f.id)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                            filter === f.id
+                              ? "bg-cyan-500/20 text-cyan-200 border border-cyan-500/40"
+                              : "bg-white/5 text-slate-400 hover:text-white border border-transparent"
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Games Grid */}
               {loading ? (
@@ -659,16 +661,100 @@ export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
                     />
                   ))}
                 </div>
+              ) : games.length === 0 ? (
+                <div className="relative rounded-3xl overflow-hidden glass-panel border border-cyan-500/20 p-6 sm:p-10 space-y-8">
+                  <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+                    <div className="flex items-start gap-4 max-w-2xl">
+                      <VortexLogo size={56} />
+                      <div className="space-y-2">
+                        <span className="inline-block text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                          Your Cloud Library Starts Here
+                        </span>
+                        <h3 className="text-2xl sm:text-3xl font-black text-white leading-tight">
+                          Welcome to VORTEX, {user.displayName}
+                        </h3>
+                        <p className="text-sm text-slate-300 leading-relaxed">
+                          This is your personal cross-device game &amp; launcher
+                          hub. Nothing is pre-installed—once you add or install
+                          your own games and launchers, they will appear right
+                          here ready for one-click launch from any computer with
+                          your profiles and cloud saves synced.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
+                      <button
+                        onClick={() => setShowAddModal(true)}
+                        className="px-5 py-3 rounded-2xl text-sm font-bold bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-500 hover:brightness-110 text-slate-950 shadow-lg shadow-cyan-500/25 inline-flex items-center gap-2 transition cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                        Add Game or Launcher
+                      </button>
+                      <button
+                        onClick={() => setSection("devices")}
+                        className="px-4 py-3 rounded-2xl text-sm font-semibold bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 inline-flex items-center gap-2 transition cursor-pointer"
+                      >
+                        <Laptop className="w-4 h-4 text-cyan-400" />
+                        Pair a PC
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-white/10">
+                    <div className="rounded-2xl bg-slate-950/60 border border-white/10 p-5 space-y-2">
+                      <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-300">
+                        <Gamepad2 className="w-5 h-5" />
+                      </div>
+                      <h4 className="font-bold text-sm text-white">
+                        1. Add Your Games &amp; Launchers
+                      </h4>
+                      <p className="text-xs text-slate-400 leading-relaxed">
+                        Add any PC game, custom non-Steam app, browser/cloud
+                        title, or store launcher. As soon as you add one, it
+                        shows up in this library.
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl bg-slate-950/60 border border-white/10 p-5 space-y-2">
+                      <div className="w-9 h-9 rounded-xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center text-violet-300">
+                        <UserCheck className="w-5 h-5" />
+                      </div>
+                      <h4 className="font-bold text-sm text-white">
+                        2. Attach Profiles &amp; Cloud Saves
+                      </h4>
+                      <p className="text-xs text-slate-400 leading-relaxed">
+                        Link your gaming handles and save folders so your
+                        account settings and local world saves stay backed up in
+                        VORTEX Cloud.
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl bg-slate-950/60 border border-white/10 p-5 space-y-2">
+                      <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-300">
+                        <Laptop className="w-5 h-5" />
+                      </div>
+                      <h4 className="font-bold text-sm text-white">
+                        3. Play Across Devices
+                      </h4>
+                      <p className="text-xs text-slate-400 leading-relaxed">
+                        Sign in to VORTEX on another device, pick a paired PC
+                        (or launch directly), and hit Play—saves sync and your
+                        game opens right away.
+                      </p>
+                    </div>
+                  </div>
+                </div>
               ) : filteredGames.length === 0 ? (
                 <div className="glass-panel rounded-3xl p-12 text-center space-y-4">
                   <Gamepad2 className="w-12 h-12 text-slate-600 mx-auto" />
                   <div className="space-y-1">
                     <h3 className="text-lg font-bold text-white">
-                      No games or launchers found
+                      No matching games or launchers
                     </h3>
                     <p className="text-sm text-slate-400">
-                      Add Roblox, Minecraft, Epic Games Launcher, Steam, or any
-                      custom PC game to get started.
+                      Try clearing your search/filter, or add a new game or
+                      launcher to your library.
                     </p>
                   </div>
                   <button
@@ -676,7 +762,7 @@ export function VortexDashboard({ user, onLogout }: VortexDashboardProps) {
                     className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-cyan-500 hover:bg-cyan-400 text-slate-950 inline-flex items-center gap-2 cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
-                    Add Your First Game
+                    Add Game or Launcher
                   </button>
                 </div>
               ) : (

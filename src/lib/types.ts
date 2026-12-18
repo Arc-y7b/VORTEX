@@ -98,3 +98,39 @@ export interface LaunchJobDTO {
   game?: { id: string; title: string; platform: string; accentColor: string };
   device?: { id: string; name: string; platform: string } | null;
 }
+
+export interface ChatUserDTO {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarColor: string;
+}
+
+export interface FriendDTO {
+  friendshipId: string;
+  user: ChatUserDTO;
+  lastMessage: {
+    id: string;
+    content: string;
+    senderId: string;
+    createdAt: string;
+  } | null;
+  unreadCount: number;
+}
+
+export interface FriendRequestDTO {
+  id: string;
+  direction: "INCOMING" | "OUTGOING";
+  user: ChatUserDTO;
+  createdAt: string;
+}
+
+export interface ChatMessageDTO {
+  id: string;
+  senderId: string;
+  recipientId: string;
+  content: string;
+  readAt: string | null;
+  createdAt: string;
+  sender?: ChatUserDTO;
+}

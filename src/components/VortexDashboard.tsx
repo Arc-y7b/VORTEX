@@ -12,6 +12,7 @@ import {
   Layers,
   LogOut,
   Menu,
+  MessageSquare,
   Play,
   Plus,
   RefreshCw,
@@ -36,12 +37,19 @@ import type {
 } from "@/lib/types";
 import { AccountsView } from "./AccountsView";
 import { AddGameModal } from "./AddGameModal";
+import { ChatsView } from "./ChatsView";
 import { CloudSavesView } from "./CloudSavesView";
 import { DevicesView } from "./DevicesView";
 import { GameDetailModal } from "./GameDetailModal";
 import { VortexLogo } from "./VortexLogo";
 
-type NavSection = "library" | "launchers" | "saves" | "accounts" | "devices";
+type NavSection =
+  | "library"
+  | "launchers"
+  | "chats"
+  | "saves"
+  | "accounts"
+  | "devices";
 type LibraryFilter = "ALL" | "GAME" | "LAUNCHER" | "WEB_CLOUD" | "FAVORITES";
 
 interface VortexDashboardProps {
@@ -77,6 +85,7 @@ export function VortexDashboard({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [unreadChats, setUnreadChats] = useState<number>(0);
   const [toast, setToast] = useState<{
     title: string;
     subtitle: string;
@@ -98,12 +107,13 @@ export function VortexDashboard({
 
   const fetchAll = useCallback(async () => {
     try {
-      const [gRes, aRes, dRes, sRes, jRes] = await Promise.all([
+      const [gRes, aRes, dRes, sRes, jRes, fRes] = await Promise.all([
         fetch("/api/games"),
         fetch("/api/accounts"),
         fetch("/api/devices"),
         fetch("/api/saves"),
         fetch("/api/jobs"),
+        fetch("/api/friends"),
       ]);
       if (gRes.ok) {
         const d = await gRes.json();
@@ -125,6 +135,10 @@ export function VortexDashboard({
         const d = await jRes.json();
         setJobs(d.jobs || []);
       }
+      if (fRes.ok) {
+        const d = await fRes.json();
+        setUnreadChats(typeof d.totalUnread === "number" ? d.totalUnread : 0);
+      }
     } finally {
       setLoading(false);
     }
@@ -138,9 +152,10 @@ export function VortexDashboard({
   useEffect(() => {
     const interval = setInterval(async () => {
       try {
-        const [dRes, jRes] = await Promise.all([
+        const [dRes, jRes, fRes] = await Promise.all([
           fetch("/api/devices"),
           fetch("/api/jobs"),
+          fetch("/api/friends"),
         ]);
         if (dRes.ok) {
           const d = await dRes.json();
@@ -149,6 +164,10 @@ export function VortexDashboard({
         if (jRes.ok) {
           const d = await jRes.json();
           setJobs(d.jobs || []);
+        }
+        if (fRes.ok) {
+          const d = await fRes.json();
+          setUnreadChats(typeof d.totalUnread === "number" ? d.totalUnread : 0);
         }
       } catch {
         // ignore transient errors
@@ -415,6 +434,12 @@ export function VortexDashboard({
       label: "Launchers",
       icon: Layers,
       badge: games.filter((g) => g.category === "LAUNCHER").length,
+    },
+    {
+      id: "chats",
+      label: "Chats",
+      icon: MessageSquare,
+      badge: unreadChats > 0 ? `${unreadChats} new` : "DM",
     },
     { id: "saves", label: "Cloud Saves", icon: Cloud, badge: saves.length },
     {
@@ -684,7 +709,7 @@ export function VortexDashboard({
         </header>
 
         {/* Page Body */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-7xl w-full mx-auto space-y-6">
           {(section === "library" || section === "launchers") && (
             <>
               {/* Featured Hero Banner */}
@@ -1215,6 +1240,10 @@ export function VortexDashboard({
             </>
           )}
 
+          {section === "chats" && (
+            <ChatsView user={user} onUnreadChange={setUnreadChats} />
+          )}
+
           {section === "saves" && (
             <CloudSavesView
               games={games}
@@ -1233,6 +1262,43 @@ export function VortexDashboard({
           )}
         </main>
       </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 glass-panel border-t border-white/10 px-2 py-1.5 flex items-center justify-around">
+        {(
+          [
+            { id: "library", label: "Library", icon: Gamepad2 },
+            { id: "chats", label: "Chats", icon: MessageSquare, badge: unreadChats },
+            { id: "saves", label: "Saves", icon: Cloud },
+            { id: "accounts", label: "Accounts", icon: UserCheck },
+            { id: "devices", label: "Devices", icon: Laptop },
+          ] as Array<{
+            id: NavSection;
+            label: string;
+            icon: typeof Gamepad2;
+            badge?: number;
+          }>
+        ).map((item) => {
+          const active = section === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => setSection(item.id)}
+              className={`relative flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-[10px] font-semibold transition cursor-pointer ${
+                active ? "text-cyan-300 bg-cyan-500/15" : "text-slate-400"
+              }`}
+            >
+              <item.icon className="w-4 h-4" />
+              <span>{item.label}</span>
+              {item.badge && item.badge > 0 ? (
+                <span className="absolute -top-0.5 right-1 px-1.5 py-0.2 rounded-full bg-cyan-400 text-slate-950 text-[9px] font-black">
+                  {item.badge}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </nav>
 
       {/* Modals */}
       {showAddModal && !isMobile && (

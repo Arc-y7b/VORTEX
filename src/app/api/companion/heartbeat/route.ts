@@ -59,6 +59,7 @@ export async function POST(req: Request) {
     const latestSave = job.game.cloudSaves[0] || null;
     return {
       id: job.id,
+      mode: job.mode,
       syncSavesBefore: job.syncSavesBefore,
       game: {
         id: job.game.id,

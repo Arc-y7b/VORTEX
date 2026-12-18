@@ -61,6 +61,8 @@ export interface GameDTO {
   playtimeMinutes: number;
   launchCount: number;
   lastPlayedAt: string | null;
+  updateStatus?: string;
+  lastUpdateCheckAt?: string | null;
   linkedAccountId: string | null;
   linkedAccount: LinkedAccountDTO | null;
   cloudSaves?: CloudSaveDTO[];

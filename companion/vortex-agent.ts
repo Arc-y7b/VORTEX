@@ -36,6 +36,7 @@ interface DetectedProgram {
 
 interface CompanionJob {
   id: string;
+  mode?: string;
   syncSavesBefore: boolean;
   game: {
     id: string;
@@ -582,8 +583,27 @@ function openUriWithOs(uri: string) {
 }
 
 async function executeJob(config: AgentConfig, job: CompanionJob) {
-  console.log(`\n[VORTEX] Launch job for "${job.game.title}" (${job.id})`);
+  console.log(`\n[VORTEX] ${job.mode === "UPDATE" ? "Update" : "Launch"} job for "${job.game.title}" (${job.id})`);
   try {
+    if (job.mode === "UPDATE") {
+      await reportJob(config, job.id, {
+        status: "LAUNCHING",
+        message: `Updating ${job.game.title} on ${os.hostname()}...`,
+      });
+      const steamId = job.game.launchUri?.match(/steam:\/\/rungameid\/(\d+)/i)?.[1];
+      if (steamId) {
+        const child = openUriWithOs(`steam://validate/${steamId}`);
+        child.unref();
+      }
+      await reportJob(config, job.id, {
+        status: "COMPLETED",
+        message: steamId
+          ? `Triggered Steam update on ${os.hostname()}`
+          : `Update check completed on ${os.hostname()}`,
+      });
+      return;
+    }
+
     if (job.syncSavesBefore && job.latestSave && job.game.savePath) {
       await reportJob(config, job.id, {
         status: "SYNCING_SAVES",

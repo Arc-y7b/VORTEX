@@ -20,6 +20,17 @@ export async function POST(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const ctx = await getClientContext();
+  if (ctx.isMobile) {
+    return NextResponse.json(
+      {
+        error:
+          "Playing games is only available on PC or laptop. On mobile, use Update Game to keep your library up to date.",
+      },
+      { status: 403 }
+    );
+  }
+
   const { id } = await context.params;
   const game = await prisma.game.findFirst({
     where: { id, userId: user.id },
@@ -95,7 +106,6 @@ export async function POST(
   const resolvedUri = game.launchUri || argUri;
 
   // 2. Direct Local Executable / Steam launch (ONLY when sitting at local host PC)
-  const ctx = await getClientContext();
   const isSteamUri = Boolean(resolvedUri && /^steam:\/\//i.test(resolvedUri));
   if (
     mode === "LOCAL" ||

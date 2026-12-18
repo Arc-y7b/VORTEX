@@ -55,6 +55,16 @@ export async function POST(
     },
   });
 
+  if (job.mode === "UPDATE" && status === "COMPLETED") {
+    await prisma.game.update({
+      where: { id: job.gameId },
+      data: {
+        updateStatus: "UP_TO_DATE",
+        lastUpdateCheckAt: now,
+      },
+    });
+  }
+
   if (playtimeMinutesDelta && playtimeMinutesDelta > 0) {
     await prisma.game.update({
       where: { id: job.gameId },

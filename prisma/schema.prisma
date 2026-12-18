@@ -60,10 +60,12 @@ model Game {
   savePath        String?
   autoSyncSaves   Boolean            @default(true)
   isFavorite      Boolean            @default(false)
-  playtimeMinutes Int                @default(0)
-  launchCount     Int                @default(0)
-  lastPlayedAt    DateTime?
-  linkedAccountId String?
+  playtimeMinutes   Int                @default(0)
+  launchCount       Int                @default(0)
+  lastPlayedAt      DateTime?
+  updateStatus      String             @default("UP_TO_DATE")
+  lastUpdateCheckAt DateTime?
+  linkedAccountId   String?
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
 

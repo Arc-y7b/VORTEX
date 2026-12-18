@@ -7,6 +7,7 @@ import {
   Laptop,
   Loader2,
   Play,
+  RefreshCw,
   Save,
   Trash2,
   Upload,
@@ -31,6 +32,7 @@ interface GameDetailModalProps {
   onUpdated: (game: GameDTO) => void;
   onDeleted: (gameId: string) => void;
   onLaunch: (game: GameDTO, syncSavesBefore: boolean) => void;
+  onUpdate: (game: GameDTO) => void;
   onRefreshSaves: () => void;
 }
 
@@ -52,6 +54,7 @@ export function GameDetailModal({
   onUpdated,
   onDeleted,
   onLaunch,
+  onUpdate,
   onRefreshSaves,
 }: GameDetailModalProps) {
   const [tab, setTab] = useState<"config" | "saves" | "devices">("config");
@@ -245,13 +248,25 @@ export function GameDetailModal({
               )}
             </div>
             <div className="flex items-center gap-2">
-              <button
-                onClick={() => onLaunch(game, autoSyncSaves)}
-                className="px-4 py-2 rounded-xl text-sm font-bold bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 hover:brightness-110 transition flex items-center gap-1.5 shadow-lg shadow-cyan-500/25 cursor-pointer"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                Play Now
-              </button>
+              {isMobile ? (
+                <button
+                  onClick={() => onUpdate(game)}
+                  className="px-4 py-2 rounded-xl text-sm font-bold bg-gradient-to-r from-violet-500 to-cyan-500 text-white hover:brightness-110 transition flex items-center gap-1.5 shadow-lg shadow-violet-500/25 cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  {game.updateStatus === "UPDATE_QUEUED"
+                    ? "Update Queued"
+                    : "Update Game"}
+                </button>
+              ) : (
+                <button
+                  onClick={() => onLaunch(game, autoSyncSaves)}
+                  className="px-4 py-2 rounded-xl text-sm font-bold bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 hover:brightness-110 transition flex items-center gap-1.5 shadow-lg shadow-cyan-500/25 cursor-pointer"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  Play Now
+                </button>
+              )}
               <button
                 onClick={onClose}
                 className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer"

@@ -14,6 +14,7 @@ import {
   Menu,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Settings2,
   Shield,
@@ -75,6 +76,7 @@ export function VortexDashboard({
   const [selectedGame, setSelectedGame] = useState<GameDTO | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [toast, setToast] = useState<{
     title: string;
     subtitle: string;
@@ -229,7 +231,71 @@ export function VortexDashboard({
     }
   }
 
+  async function handleUpdateGame(game: GameDTO) {
+    setUpdatingId(game.id);
+    try {
+      const res = await fetch(`/api/games/${game.id}/update`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          deviceId: targetDeviceId === "DIRECT" ? null : targetDeviceId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(
+          "Update failed",
+          data.error || "Could not queue game update.",
+          "error"
+        );
+        return;
+      }
+      if (data.job) {
+        setJobs((prev) => [data.job, ...prev.slice(0, 24)]);
+      }
+      setGames((prev) =>
+        prev.map((g) =>
+          g.id === game.id
+            ? {
+                ...g,
+                updateStatus: data.updateStatus,
+                lastUpdateCheckAt: data.lastUpdateCheckAt,
+              }
+            : g
+        )
+      );
+      if (selectedGame?.id === game.id) {
+        setSelectedGame((prev) =>
+          prev
+            ? {
+                ...prev,
+                updateStatus: data.updateStatus,
+                lastUpdateCheckAt: data.lastUpdateCheckAt,
+              }
+            : null
+        );
+      }
+      showToast(
+        isMobile ? `Update Queued: ${game.title}` : `Updating ${game.title}`,
+        data.message || "Update request sent.",
+        "success"
+      );
+    } catch {
+      showToast("Update error", "Network error while requesting update.", "error");
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
   async function handleLaunch(game: GameDTO, syncSavesBefore = true) {
+    if (isMobile) {
+      showToast(
+        "Play on PC or Laptop",
+        "Playing games is disabled on mobile. Tap Update Game instead to keep your library up to date.",
+        "info"
+      );
+      return;
+    }
     const isCompanion = targetDeviceId !== "DIRECT";
     const resolvedUri =
       game.launchUri ||
@@ -545,35 +611,60 @@ export function VortexDashboard({
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
-            {/* Launch Target Picker */}
-            <div className="flex items-center gap-2 rounded-xl bg-slate-950/80 border border-white/10 px-3 py-1.5">
-              <Wifi
-                className={`w-3.5 h-3.5 ${
-                  targetDeviceId === "DIRECT"
-                    ? "text-cyan-400"
-                    : onlineDevices.some((d) => d.id === targetDeviceId)
-                      ? "text-emerald-400"
-                      : "text-amber-400"
-                }`}
-              />
-              <span className="text-[11px] text-slate-400 hidden sm:inline">
-                Launch on:
-              </span>
-              <select
-                value={targetDeviceId}
-                onChange={(e) => setTargetDeviceId(e.target.value)}
-                className="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer"
-              >
-                <option value="DIRECT" className="bg-slate-900">
-                  This Device (Protocol / Web)
-                </option>
-                {devices.map((d) => (
-                  <option key={d.id} value={d.id} className="bg-slate-900">
-                    {d.name} ({d.status})
+            {/* Launch / Update Target Picker */}
+            {isMobile ? (
+              devices.length > 0 && (
+                <div className="flex items-center gap-2 rounded-xl bg-slate-950/80 border border-white/10 px-3 py-1.5">
+                  <RefreshCw className="w-3.5 h-3.5 text-violet-400" />
+                  <span className="text-[11px] text-slate-400 hidden sm:inline">
+                    Update PC:
+                  </span>
+                  <select
+                    value={targetDeviceId}
+                    onChange={(e) => setTargetDeviceId(e.target.value)}
+                    className="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer"
+                  >
+                    <option value="DIRECT" className="bg-slate-900">
+                      Auto (Any Online PC)
+                    </option>
+                    {devices.map((d) => (
+                      <option key={d.id} value={d.id} className="bg-slate-900">
+                        {d.name} ({d.status})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )
+            ) : (
+              <div className="flex items-center gap-2 rounded-xl bg-slate-950/80 border border-white/10 px-3 py-1.5">
+                <Wifi
+                  className={`w-3.5 h-3.5 ${
+                    targetDeviceId === "DIRECT"
+                      ? "text-cyan-400"
+                      : onlineDevices.some((d) => d.id === targetDeviceId)
+                        ? "text-emerald-400"
+                        : "text-amber-400"
+                  }`}
+                />
+                <span className="text-[11px] text-slate-400 hidden sm:inline">
+                  Launch on:
+                </span>
+                <select
+                  value={targetDeviceId}
+                  onChange={(e) => setTargetDeviceId(e.target.value)}
+                  className="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer"
+                >
+                  <option value="DIRECT" className="bg-slate-900">
+                    This Device (Protocol / Web)
                   </option>
-                ))}
-              </select>
-            </div>
+                  {devices.map((d) => (
+                    <option key={d.id} value={d.id} className="bg-slate-900">
+                      {d.name} ({d.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {isMobile ? (
               <div className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-500/10 text-cyan-200 border border-cyan-500/30 flex items-center gap-1.5">
@@ -608,8 +699,15 @@ export function VortexDashboard({
                     <div className="space-y-3 max-w-2xl">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-200 border border-cyan-500/30">
-                          Ready to Launch
+                          {isMobile
+                            ? "Mobile Companion • Play on PC/Laptop"
+                            : "Ready to Launch"}
                         </span>
+                        {featuredGame.updateStatus === "UPDATE_QUEUED" && (
+                          <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/40">
+                            Update Queued
+                          </span>
+                        )}
                         <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-white/10 text-slate-200">
                           {PLATFORM_META[featuredGame.platform as GamePlatform]
                             ?.label || featuredGame.platform}
@@ -646,16 +744,56 @@ export function VortexDashboard({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
-                      <button
-                        onClick={() =>
-                          handleLaunch(featuredGame, featuredGame.autoSyncSaves)
-                        }
-                        className="px-7 py-3.5 rounded-2xl font-bold text-sm bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-500 hover:brightness-110 active:scale-[0.98] text-slate-950 shadow-xl shadow-cyan-500/30 flex items-center gap-2 transition cursor-pointer"
-                      >
-                        <Play className="w-5 h-5 fill-current" />
-                        PLAY NOW
-                      </button>
+                    <div className="flex items-center gap-3 shrink-0 flex-wrap">
+                      {isMobile ? (
+                        <button
+                          disabled={updatingId === featuredGame.id}
+                          onClick={() => handleUpdateGame(featuredGame)}
+                          className="px-6 py-3.5 rounded-2xl font-bold text-sm bg-gradient-to-r from-violet-500 via-indigo-500 to-cyan-500 hover:brightness-110 active:scale-[0.98] text-white shadow-xl shadow-violet-500/25 flex items-center gap-2 transition cursor-pointer disabled:opacity-60"
+                        >
+                          <RefreshCw
+                            className={`w-4 h-4 ${
+                              updatingId === featuredGame.id
+                                ? "animate-spin"
+                                : ""
+                            }`}
+                          />
+                          {featuredGame.updateStatus === "UPDATE_QUEUED"
+                            ? "UPDATE QUEUED"
+                            : "UPDATE GAME"}
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() =>
+                              handleLaunch(
+                                featuredGame,
+                                featuredGame.autoSyncSaves
+                              )
+                            }
+                            className="px-7 py-3.5 rounded-2xl font-bold text-sm bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-500 hover:brightness-110 active:scale-[0.98] text-slate-950 shadow-xl shadow-cyan-500/30 flex items-center gap-2 transition cursor-pointer"
+                          >
+                            <Play className="w-5 h-5 fill-current" />
+                            PLAY NOW
+                          </button>
+                          {featuredGame.updateStatus === "UPDATE_QUEUED" && (
+                            <button
+                              disabled={updatingId === featuredGame.id}
+                              onClick={() => handleUpdateGame(featuredGame)}
+                              className="px-4 py-3.5 rounded-2xl font-bold text-sm bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 flex items-center gap-2 transition cursor-pointer"
+                            >
+                              <RefreshCw
+                                className={`w-4 h-4 ${
+                                  updatingId === featuredGame.id
+                                    ? "animate-spin"
+                                    : ""
+                                }`}
+                              />
+                              Apply Update
+                            </button>
+                          )}
+                        </>
+                      )}
                       <button
                         onClick={() => setSelectedGame(featuredGame)}
                         className="px-4 py-3.5 rounded-2xl font-semibold text-sm bg-white/10 hover:bg-white/15 text-white border border-white/10 flex items-center gap-2 transition cursor-pointer"
@@ -774,8 +912,9 @@ export function VortexDashboard({
                         <div className="rounded-2xl bg-cyan-500/10 border border-cyan-500/30 px-4 py-3 text-xs text-cyan-100 flex items-center gap-2 max-w-xs">
                           <Smartphone className="w-4 h-4 text-cyan-400 shrink-0" />
                           <span>
-                            Adding &amp; downloading game files is disabled on
-                            mobile for safety. Add games from a PC.
+                            Mobile Safe Mode: games are added &amp; played on
+                            your PC/laptop. Use mobile to view your library and
+                            update your games.
                           </span>
                         </div>
                       ) : (
@@ -961,6 +1100,13 @@ export function VortexDashboard({
                                 <Cloud className="w-3 h-3 text-cyan-400" />
                                 {saveCount} save{saveCount === 1 ? "" : "s"}
                               </span>
+
+                              {game.updateStatus === "UPDATE_QUEUED" && (
+                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-500/30 inline-flex items-center gap-1">
+                                  <RefreshCw className="w-3 h-3" />
+                                  Update queued
+                                </span>
+                              )}
                             </div>
                           </div>
 
@@ -985,21 +1131,64 @@ export function VortexDashboard({
                               </>
                             ) : (
                               <>
-                                <button
-                                  onClick={() =>
-                                    handleLaunch(game, game.autoSyncSaves)
-                                  }
-                                  className="flex-1 py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 active:scale-[0.98] text-white flex items-center justify-center gap-1.5 shadow-md shadow-cyan-500/20 transition cursor-pointer"
-                                >
-                                  {game.category === "WEB_CLOUD" ? (
-                                    <ExternalLink className="w-3.5 h-3.5" />
-                                  ) : (
-                                    <Play className="w-3.5 h-3.5 fill-current" />
-                                  )}
-                                  {targetDeviceId === "DIRECT"
-                                    ? "Play"
-                                    : "Launch on PC"}
-                                </button>
+                                {isMobile ? (
+                                  <button
+                                    disabled={updatingId === game.id}
+                                    onClick={() => handleUpdateGame(game)}
+                                    className="flex-1 py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-violet-500 to-cyan-500 hover:brightness-110 active:scale-[0.98] text-white flex items-center justify-center gap-1.5 shadow-md shadow-violet-500/20 transition cursor-pointer disabled:opacity-60"
+                                  >
+                                    <RefreshCw
+                                      className={`w-3.5 h-3.5 ${
+                                        updatingId === game.id
+                                          ? "animate-spin"
+                                          : ""
+                                      }`}
+                                    />
+                                    {game.updateStatus === "UPDATE_QUEUED"
+                                      ? "Update Queued"
+                                      : "Update Game"}
+                                  </button>
+                                ) : (
+                                  <>
+                                    <button
+                                      onClick={() =>
+                                        handleLaunch(game, game.autoSyncSaves)
+                                      }
+                                      className="flex-1 py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 active:scale-[0.98] text-white flex items-center justify-center gap-1.5 shadow-md shadow-cyan-500/20 transition cursor-pointer"
+                                    >
+                                      {game.category === "WEB_CLOUD" ? (
+                                        <ExternalLink className="w-3.5 h-3.5" />
+                                      ) : (
+                                        <Play className="w-3.5 h-3.5 fill-current" />
+                                      )}
+                                      {targetDeviceId === "DIRECT"
+                                        ? "Play"
+                                        : "Launch on PC"}
+                                    </button>
+                                    <button
+                                      disabled={updatingId === game.id}
+                                      onClick={() => handleUpdateGame(game)}
+                                      className={`px-3 py-2.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                                        game.updateStatus === "UPDATE_QUEUED"
+                                          ? "bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border-amber-500/40"
+                                          : "bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border-white/10"
+                                      }`}
+                                      title={
+                                        game.updateStatus === "UPDATE_QUEUED"
+                                          ? "Apply update queued from mobile"
+                                          : "Check / update game"
+                                      }
+                                    >
+                                      <RefreshCw
+                                        className={`w-4 h-4 ${
+                                          updatingId === game.id
+                                            ? "animate-spin"
+                                            : ""
+                                        }`}
+                                      />
+                                    </button>
+                                  </>
+                                )}
                                 <button
                                   onClick={() => setSelectedGame(game)}
                                   className="px-3 py-2.5 rounded-xl text-xs font-semibold bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 transition cursor-pointer"
@@ -1089,6 +1278,7 @@ export function VortexDashboard({
             showToast("Removed from library", "Game deleted from VORTEX.", "info");
           }}
           onLaunch={(g, sync) => handleLaunch(g, sync)}
+          onUpdate={(g) => handleUpdateGame(g)}
           onRefreshSaves={fetchAll}
         />
       )}
